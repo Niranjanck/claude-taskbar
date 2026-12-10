@@ -103,10 +103,47 @@ struct PRSnapshot {
 /// Sends a request and reports (body, HTTP status, error). The status is 0 on a network error.
 typealias Transport = (URLRequest, @escaping (Data?, Int, Error?) -> Void) -> Void
 
-let urlSessionTransport: Transport = { request, completion in
+/// True only for https://api.bitbucket.org URLs: the one host that may receive the Authorization header.
+func isBitbucketAPI(_ url: URL?) -> Bool {
+    guard let u = url, u.scheme?.lowercased() == "https", u.host?.lowercased() == "api.bitbucket.org",
+          u.user == nil, u.port == nil || u.port == 443 else { return false }
+    return true
+}
+
+/// Refuses redirects to any other host, so the manually set Authorization header can't travel along.
+final class BitbucketRedirectGuard: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(isBitbucketAPI(request.url) ? request : nil)
+    }
+}
+
+/// No disk or memory cache (Bitbucket sends max-age=900, and a cached entry would hold the Authorization
+/// header in Cache.db), no cookies, no stored credentials.
+func bitbucketSessionConfiguration() -> URLSessionConfiguration {
+    let c = URLSessionConfiguration.ephemeral
+    c.urlCache = nil
+    c.requestCachePolicy = .reloadIgnoringLocalCacheData
+    c.httpCookieStorage = nil
+    c.httpShouldSetCookies = false
+    c.urlCredentialStorage = nil
+    c.timeoutIntervalForRequest = 20
+    return c
+}
+
+/// The session every Bitbucket call uses (fetcher, checkLogin, checkRepos). Never URLSession.shared.
+let bitbucketSession = URLSession(configuration: bitbucketSessionConfiguration(), delegate: BitbucketRedirectGuard(), delegateQueue: nil)
+
+/// Per-request settings: always go to the network, 20 s timeout.
+func bitbucketPrepared(_ request: URLRequest) -> URLRequest {
     var r = request
     r.timeoutInterval = 20
-    URLSession.shared.dataTask(with: r) { data, response, error in
+    r.cachePolicy = .reloadIgnoringLocalCacheData
+    return r
+}
+
+let urlSessionTransport: Transport = { request, completion in
+    bitbucketSession.dataTask(with: bitbucketPrepared(request)) { data, response, error in
         completion(data, (response as? HTTPURLResponse)?.statusCode ?? 0, error)
     }.resume()
 }
@@ -173,7 +210,10 @@ final class PRFetcher {
                 guard (200..<300).contains(status) else { done(Outcome(prs: all, status: status)); return }
                 guard let data = data, let p = parsePullRequestPage(data, myUUID: myUUID) else { done(Outcome(prs: all, status: -1)); return }
                 for pr in p.prs where seen.insert("\(pr.repo)#\(pr.id)").inserted { all.append(pr) }
-                if let next = p.next, n < self.maxPages { page(next, n + 1) } else { done(Outcome(prs: all, status: status)) }
+                guard let next = p.next, n < self.maxPages else { done(Outcome(prs: all, status: status)); return }
+                // The token goes only to api.bitbucket.org: a `next` link anywhere else makes the list fail.
+                guard isBitbucketAPI(next) else { done(Outcome(prs: all, status: -1)); return }
+                page(next, n + 1)
             }
         }
         page(url, 1)
@@ -191,7 +231,9 @@ final class PRFetcher {
             let statuses = outcomes.compactMap { $0?.status }
             let mineOutcome = outcomes[0]!
             var error: PRFetchError?
-            if statuses.contains(where: { $0 == 401 || $0 == 403 }) { error = .auth }
+            // 401 anywhere means the login is bad. 403 only counts on Mine: on a repo it means
+            // no access to that repo, which is reported like a 404 (failedRepos).
+            if statuses.contains(401) || mineOutcome.status == 403 { error = .auth }
             else if statuses.contains(429) { error = .rateLimited }
             else if !mineOutcome.ok { error = .network }
             var failed: [String] = []
@@ -201,7 +243,7 @@ final class PRFetcher {
                 done(PRSnapshot(toReview: [], mine: [], failedRepos: failed, error: error, fetchedAt: now))
                 return
             }
-            let reviewing = outcomes.dropFirst().flatMap { $0!.prs }
+            let reviewing = outcomes.dropFirst().filter { $0!.ok }.flatMap { $0!.prs }   // a failed list adds nothing
             done(PRSnapshot(toReview: toReview(reviewing), mine: mine(mineOutcome.prs), failedRepos: failed, error: nil, fetchedAt: now))
         }
 

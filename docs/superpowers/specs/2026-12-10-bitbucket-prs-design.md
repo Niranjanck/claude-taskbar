@@ -34,7 +34,7 @@ This is the app's first non-Claude feature. The tagline ("Every Claude task, alw
 
 ## Constraints
 
-- Everything stays in `ClaudeTaskbar.swift`: AppKit, no dependencies, built with `swiftc` (see CLAUDE.md). Networking with `URLSession`.
+- The app is `ClaudeTaskbar.swift` (AppKit UI) plus `Bitbucket.swift` (the Bitbucket logic: fetching, parsing, Keychain, footer text; Foundation and Security only, unit-tested by `tests/test_bitbucket.sh`), compiled together with `swiftc -parse-as-library` (see CLAUDE.md). No dependencies. Networking with a dedicated ephemeral `URLSession` (no cache, no cookies; redirects and `next` links only to `api.bitbucket.org`).
 - Bitbucket Cloud auth: app passwords are retired. Use an **Atlassian API token** (scoped token for Bitbucket) with HTTP Basic auth, `email:token`. Scopes needed: `read:user:bitbucket`, `read:repository:bitbucket`, `read:pullrequest:bitbucket`. The setup dialog links to https://id.atlassian.com/manage-profile/security/api-tokens and lists these scopes.
 - Rate limit: about 1,000 API calls per hour per user. One poll = 1 call (Mine) + 1 call per picked repo (To review), plus paging if more than 50 results. At a 5-minute interval that allows about 80 repos; the dialog warns above 50.
 - No Bitbucket call can search reviewers across a workspace, which is why the user picks repos (decision below).

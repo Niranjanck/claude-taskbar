@@ -763,9 +763,10 @@ final class PRFilterView: NSView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    func update(filter: String, review r: Int, mine m: Int) {
-        review.label.stringValue = "To review \(r)"
-        mine.label.stringValue = "Mine \(m)"
+    /// A nil count (no lists fetched yet) shows the name alone.
+    func update(filter: String, review r: Int?, mine m: Int?) {
+        review.label.stringValue = r.map { "To review \($0)" } ?? "To review"
+        mine.label.stringValue = m.map { "Mine \($0)" } ?? "Mine"
         for (pill, on) in [(review, filter != "mine"), (mine, filter == "mine")] {
             pill.fill = on ? .systemOrange : NSColor.labelColor.withAlphaComponent(0.08)
             pill.label.textColor = on ? .black : .secondaryLabelColor
@@ -1815,6 +1816,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var bbAccount: BitbucketAccount?
     private var bbToken: String?
     private var bbTokenError: PRFetchError?
+    private var bbTokenLoading = false            // a background Keychain read is under way
+    private var bbTokenGeneration = 0             // a read started before a settings change is dropped
     private var loginItem: NSMenuItem!
     private var blockingItem: NSMenuItem!
     private var panel: KeyablePanel!
@@ -1865,7 +1868,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         // The folder holds prompts, replies and commands; only this user may read it.
         try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: baseDir)
-        loadBitbucket()
+        bbAccount = BitbucketSettings.load()   // settings only, so the tab bar can appear; the token is read below
         buildPanel()
         buildStatusItem()
         saveRemoved()
@@ -1874,7 +1877,6 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.refresh()
         }
         startPRTimer()
-        fetchPRs()
 
         registerHotKey()
         Setup.removeOldLaunchAgents()
@@ -1884,6 +1886,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if Setup.hooksConnected { Setup.run(python, [Setup.resources + "/install_hooks.py"]) }
         }
         answers.start()
+        // After the panel, menu and panel.sock exist: a Keychain prompt (after an ad-hoc update) must not hold them up.
+        readBitbucketToken()   // fetches once the token is in
         DispatchQueue.main.async { Setup.firstRunIfNeeded() }
     }
 
@@ -2035,15 +2039,37 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Bitbucket
 
-    /// Reads the saved settings and the Keychain token. Called at launch and after saving, never from a timer.
+    /// Reads the saved settings, then the Keychain token in the background. Called after saving and from
+    /// the footer's Try Again; at launch the two halves run separately. Never from a timer.
     func loadBitbucket() {
         bbAccount = BitbucketSettings.load()
+        readBitbucketToken()
+    }
+
+    /// Reads the token off the main thread (the Keychain may show a prompt and wait for the user), then fetches.
+    /// Until it's back, fetchPRs does nothing and the PRs tab shows "Checking Bitbucket…", not an error.
+    private func readBitbucketToken() {
         bbToken = nil
         bbTokenError = nil
-        guard let a = bbAccount else { return }
-        switch BitbucketKeychain.read(account: a.email) {
-        case .success(let t): bbToken = t
-        case .failure(let e): bbTokenError = e
+        bbTokenGeneration += 1
+        guard let a = bbAccount else { bbTokenLoading = false; return }
+        bbTokenLoading = true
+        let generation = bbTokenGeneration
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = BitbucketKeychain.read(account: a.email)
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, generation == self.bbTokenGeneration else { return }
+                self.bbTokenLoading = false
+                switch result {
+                case .success(let t): self.bbToken = t
+                case .failure(let e): self.bbTokenError = e
+                }
+                if self.prLastError == .keychain { self.prLastError = nil }
+                self.fetchPRs()
+                self.prSignature = ""
+                self.tabSignature = ""
+                self.refresh()
+            }
         }
     }
 
@@ -2081,7 +2107,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func fetchPRs() {
         guard let account = bbAccount, !prFetching else { return }
         guard let token = bbToken else {
-            prLastError = bbTokenError ?? .keychain
+            if !bbTokenLoading { prLastError = bbTokenError ?? .keychain }   // still reading: not an error yet
             return
         }
         prFetching = true
@@ -2139,10 +2165,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func prFooterAction() {
         if prLastError == .keychain {
-            loadBitbucket()   // the user asked: read the Keychain again
             prLastError = nil
+            loadBitbucket()   // the user asked: read the Keychain again (in the background; it fetches when done)
+        } else {
+            fetchPRs()
         }
-        fetchPRs()
         prSignature = ""
         refresh()
     }
@@ -2196,8 +2223,16 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 Setup.alert("Missing information", "Enter the email, workspace and at least one repo.")
                 continue
             }
+            if repos.count > 50 {
+                let choice = Setup.alert("That's a lot of repos",
+                                         "Checking more than 50 repos every 5 minutes can hit Bitbucket's limit of about 1,000 requests an hour.",
+                                         buttons: ["Continue", "Edit Repos"])
+                if choice != .alertFirstButtonReturn { continue }
+            }
             // The token to check: the one typed, or the saved one (under the old email).
             var token = typedToken
+            // Prefer the token already read in the background; only read the Keychain here (the user is in this dialog) if it isn't in.
+            if token.isEmpty, old != nil, let t = bbToken { token = t }
             if token.isEmpty, let o = old, case .success(let saved) = BitbucketKeychain.read(account: o.email) { token = saved }
             if token.isEmpty {
                 Setup.alert("API token needed", "Enter your Atlassian API token.")
@@ -2244,6 +2279,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         bbAccount = nil
         bbToken = nil
         bbTokenError = nil
+        bbTokenLoading = false
+        bbTokenGeneration += 1   // drop a Keychain read still under way
         bitbucketDidChange()   // Task 4 also switches the panel to the Claude tab
     }
 
@@ -2417,12 +2454,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         prSignature = sig
 
         prFooter.update(text: footer, action: action)
-        prFilterBar.update(filter: prFilter, review: prSnapshot?.toReview.count ?? 0, mine: prSnapshot?.mine.count ?? 0)
+        prFilterBar.update(filter: prFilter, review: prSnapshot?.toReview.count, mine: prSnapshot?.mine.count)
         applyVisibility()
         prRowsStack.arrangedSubviews.forEach { prRowsStack.removeArrangedSubview($0); $0.removeFromSuperview() }
         if hideLists { return true }
         guard prSnapshot != nil else {
             if prLastError == nil { add(note("Checking Bitbucket…"), to: prRowsStack) }
+            else if prLastError == .network || prLastError == .rateLimited { add(note("Couldn't load pull requests yet."), to: prRowsStack) }
             return true
         }
         if list.isEmpty {

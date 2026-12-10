@@ -129,6 +129,61 @@ func testPaging() {
     check(Set(s.mine.map { $0.id }) == [1, 2] && s.mine.count == 2, "paging: pages merged and deduped")
 }
 
+func testForeignNext() {
+    // Mine's first page points `next` at another host: it must not be requested, and Mine fails.
+    let mineNet = FakeNet { r in
+        if isMine(r) { return (pageJSON([prJSON(id: 1, draft: false, myApproved: false)], next: "https://evil.example.com/2.0/x?page=2"), 200) }
+        return happyHandler(r)
+    }
+    if let s = runFetch(mineNet, acct, "foreign next on mine") {
+        check(mineNet.requests.allSatisfy { $0.url!.host == "api.bitbucket.org" }, "foreign next host is never requested")
+        check(mineNet.count("evil.example.com") == 0 && mineNet.requests.count == 3, "foreign next: only the 3 first pages requested")
+        check(s.error == .network, "foreign next on mine fails the snapshot as .network")
+    }
+    // On a repo list it fails just that repo.
+    let repoNet = FakeNet { r in
+        if !isMine(r) && repoOf(r) == "api" {
+            return (pageJSON([prJSON(id: 20, draft: false, myApproved: false, repo: "api")], next: "http://api.bitbucket.org/2.0/x?page=2"), 200)
+        }
+        return happyHandler(r)
+    }
+    if let s = runFetch(repoNet, acct, "foreign next on repo") {
+        check(repoNet.requests.count == 3 && repoNet.count("http://") == 0, "plain http next is never requested")
+        check(s.error == nil && s.failedRepos == ["api"] && s.toReview.map { $0.id } == [10], "foreign next on a repo goes to failedRepos")
+    }
+    check(isBitbucketAPI(URL(string: "https://api.bitbucket.org/2.0/x")), "api host accepted")
+    check(isBitbucketAPI(URL(string: "https://API.Bitbucket.org/2.0/x")), "api host case-insensitive")
+    for bad in ["http://api.bitbucket.org/2.0/x", "https://api.bitbucket.org.evil.com/x", "https://bitbucket.org/x",
+                "https://evil.com/api.bitbucket.org", "https://u@api.bitbucket.org/x", "https://api.bitbucket.org:8443/x"] {
+        check(!isBitbucketAPI(URL(string: bad)), "rejected: \(bad)")
+    }
+}
+
+func testSession() {
+    let c = bitbucketSession.configuration
+    check(c.urlCache == nil, "session has no URL cache")
+    check(c.requestCachePolicy == .reloadIgnoringLocalCacheData, "session ignores cached data")
+    check(c.httpCookieStorage == nil && c.urlCredentialStorage == nil, "session stores no cookies or credentials")
+    check(bitbucketSession !== URLSession.shared, "not the shared session")
+    let r = bitbucketPrepared(URLRequest(url: mineURL(acct)))
+    check(r.cachePolicy == .reloadIgnoringLocalCacheData && r.timeoutInterval == 20, "each request ignores the cache")
+
+    // Redirect guard: same host passes, anything else is refused.
+    let guardDelegate = BitbucketRedirectGuard()
+    let task = bitbucketSession.dataTask(with: mineURL(acct))
+    let resp = HTTPURLResponse(url: mineURL(acct), statusCode: 302, httpVersion: nil, headerFields: nil)!
+    func follow(_ to: String) -> URLRequest? {
+        var out: URLRequest?
+        guardDelegate.urlSession(bitbucketSession, task: task, willPerformHTTPRedirection: resp,
+                                 newRequest: URLRequest(url: URL(string: to)!)) { out = $0 }
+        return out
+    }
+    check(follow("https://api.bitbucket.org/2.0/other") != nil, "redirect within api.bitbucket.org followed")
+    check(follow("https://evil.example.com/steal") == nil, "redirect to another host refused")
+    check(follow("http://api.bitbucket.org/2.0/other") == nil, "redirect to plain http refused")
+    task.cancel()
+}
+
 func testErrors() {
     let net404 = FakeNet { r in repoOf2(r) == "api" ? ("{}", 404) : happyHandler(r) }
     if let s = runFetch(net404, acct, "repo404") {
@@ -139,7 +194,16 @@ func testErrors() {
         check(s.error == .auth && s.toReview.isEmpty && s.mine.isEmpty, "401 on mine is .auth, lists empty")
     }
     let net403 = FakeNet { r in !isMine(r) && repoOf(r) == "api" ? ("{}", 403) : happyHandler(r) }
-    if let s = runFetch(net403, acct, "auth403") { check(s.error == .auth, "403 on a repo is .auth") }
+    if let s = runFetch(net403, acct, "repo403") {
+        check(s.error == nil && s.failedRepos == ["api"], "403 on a repo goes to failedRepos, no error")
+        check(s.toReview.map { $0.id } == [10] && s.mine.map { $0.id } == [1], "403 on a repo: other lists still shown")
+    }
+    let mine403 = FakeNet { r in isMine(r) ? ("{}", 403) : happyHandler(r) }
+    if let s = runFetch(mine403, acct, "mine403") {
+        check(s.error == .auth && s.toReview.isEmpty && s.mine.isEmpty, "403 on mine is .auth")
+    }
+    let repo401 = FakeNet { r in !isMine(r) && repoOf(r) == "api" ? ("{}", 401) : happyHandler(r) }
+    if let s = runFetch(repo401, acct, "repo401") { check(s.error == .auth, "401 on a repo is .auth") }
     let net429 = FakeNet { r in !isMine(r) && repoOf(r) == "api" ? ("{}", 429) : happyHandler(r) }
     if let s = runFetch(net429, acct, "429") { check(s.error == .rateLimited && s.mine.isEmpty, "429 is .rateLimited") }
     let both = FakeNet { r in isMine(r) ? ("{}", 401) : ("{}", 429) }
@@ -240,6 +304,8 @@ enum BitbucketTests {
         testFetchHappy()
         testPaging()
         testErrors()
+        testForeignNext()
+        testSession()
         testConcurrency()
         testFooter()
         testLoginAndRepos()
