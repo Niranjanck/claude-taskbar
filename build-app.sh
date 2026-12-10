@@ -37,7 +37,7 @@ rm "$OUT/arm64" "$OUT/x86_64"
 cp "$SRC/AppIcon.icns" "$SRC/claude_hook.py" "$SRC/install_hooks.py" "$SRC/channel_server.py" "$SRC/panel_link.py" "$SRC/native_host.py" "$SRC/statusline.py" "$APP/Contents/Resources/"
 cp -R "$SRC/chrome-extension" "$APP/Contents/Resources/chrome-extension"
 find "$APP" -name '__pycache__' -prune -exec rm -rf {} +
-xattr -cr "$APP"   # stray attributes break the signature and end up as ._ files in the .pkg
+find "$APP" -exec xattr -c {} +   # stray attributes break the signature and end up as ._ files in the .pkg
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
