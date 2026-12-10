@@ -44,6 +44,10 @@
 		<data>
 		yw33DIfWSMH/ga/b2JUUtOiD9sI=
 		</data>
+		<key>Resources/usage_poller.py</key>
+		<data>
+		9BRSglI48KpKJBE/Uvdk3K5PvyM=
+		</data>
 	</dict>
 	<key>files2</key>
 	<dict>
@@ -115,6 +119,13 @@
 			<key>hash2</key>
 			<data>
 			21DhDk4VRqAptw0Nw8Ywy9rEU0CH48jIWewfLMsN5Xo=
+			</data>
+		</dict>
+		<key>Resources/usage_poller.py</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			V6Ow27lVIcEnUg+6Pe34i3Xajt5aUezIQQxoqjT7hiU=
 			</data>
 		</dict>
 	</dict>

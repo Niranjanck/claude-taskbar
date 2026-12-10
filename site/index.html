@@ -36,7 +36,7 @@ Claude Taskbar
 <a href="#how" style="text-decoration: none; color: #3D3D3A">How it works</a>
 <a href="#install" style="text-decoration: none; color: #3D3D3A">Install</a>
 <a href="#faq" style="text-decoration: none; color: #3D3D3A">FAQ</a>
-<a href="Claude-Taskbar-1.4.0.dmg" download style="display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 18px; border-radius: 10px; background: #141413; color: #FAF9F5; text-decoration: none; font-weight: 500">Download</a>
+<a href="Claude-Taskbar-1.4.1.dmg" download style="display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 18px; border-radius: 10px; background: #141413; color: #FAF9F5; text-decoration: none; font-weight: 500">Download</a>
 </nav>
 </header>
 
@@ -46,10 +46,10 @@ Claude Taskbar
 <h1 class="hero-title" style="margin: 0; font-family: 'Anthropic Serif', Georgia, 'Times New Roman', Times, serif; font-weight: 400; font-size: 60px; line-height: 1.08; color: #141413">Every Claude task, always on top.</h1>
 <p style="margin: 0; font-size: 20px; line-height: 1.5; color: #5E5D59; max-width: 34em">A small floating panel for your Mac that shows what each Claude Code session is doing, lets you answer Claude’s questions without switching windows, and keeps your plan usage and Bitbucket pull requests in view.</p>
 <div style="display: flex; flex-wrap: wrap; gap: 12px">
-<a href="Claude-Taskbar-1.4.0.dmg" download style="display: inline-flex; align-items: center; gap: 10px; min-height: 52px; box-sizing: border-box; padding: 0 24px; border-radius: 12px; background: #141413; color: #FAF9F5; text-decoration: none; font-size: 17px; font-weight: 500"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"></path><path d="m7 10 5 5 5-5"></path><path d="M5 20h14"></path></svg>Download for macOS</a>
+<a href="Claude-Taskbar-1.4.1.dmg" download style="display: inline-flex; align-items: center; gap: 10px; min-height: 52px; box-sizing: border-box; padding: 0 24px; border-radius: 12px; background: #141413; color: #FAF9F5; text-decoration: none; font-size: 17px; font-weight: 500"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"></path><path d="m7 10 5 5 5-5"></path><path d="M5 20h14"></path></svg>Download for macOS</a>
 <a href="#how" style="display: inline-flex; align-items: center; min-height: 52px; box-sizing: border-box; padding: 0 22px; border-radius: 12px; border: 0.5px solid rgba(31,30,29,0.3); background: #FFFFFF; color: #141413; text-decoration: none; font-size: 17px">See how it works</a>
 </div>
-<p style="margin: 0; font-size: 14px; color: #5E5D59">Version 1.4.0 · macOS 11 or later · Apple silicon and Intel</p>
+<p style="margin: 0; font-size: 14px; color: #5E5D59">Version 1.4.1 · macOS 11 or later · Apple silicon and Intel</p>
 </div>
 
 <div style="flex: 1 1 420px; min-width: 0; display: flex; justify-content: center; padding: 44px 24px; border-radius: 28px; background: #F0EEE6; box-sizing: border-box">
@@ -136,7 +136,7 @@ Claude Taskbar
 <div style="padding: 28px; border-radius: 16px; background: #FAF9F5; border: 0.5px solid rgba(31,30,29,0.15); display: flex; flex-direction: column; gap: 12px">
 <span style="display: inline-flex; width: 44px; height: 44px; border-radius: 12px; background: #F0EEE6; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#141413" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2"></circle><circle cx="6" cy="18" r="2"></circle><circle cx="18" cy="18" r="2"></circle><path d="M6 8v8"></path><path d="M18 16V9a3 3 0 0 0-3-3h-4"></path><path d="m13 4-2 2 2 2"></path></svg></span>
 <h3 style="margin: 0; font-family: 'Anthropic Serif', Georgia, 'Times New Roman', Times, serif; font-weight: 500; font-size: 22px; line-height: 1.3">Your Bitbucket pull requests</h3>
-<p style="margin: 0; color: #5E5D59">Connect Bitbucket Cloud and a PRs tab shows the pull requests waiting for your approval and your own open ones, with counts. Click one to open it in your browser.</p>
+<p style="margin: 0; color: #5E5D59">Connect Bitbucket Cloud and a PRs tab shows the pull requests waiting for your approval and your own open ones, with counts. Click one to open it in your browser, or remove the ones you don’t care about with one click.</p>
 </div>
 </div>
 </div>
@@ -164,6 +164,7 @@ Claude Taskbar
 <li><strong>To review</strong> lists the open PRs where you’re a reviewer and haven’t approved yet, in the repos you pick.</li>
 <li><strong>Mine</strong> lists your own open PRs across the workspace, with approvals and requested changes.</li>
 <li>Click a PR to open it in your browser. Drafts are left out, and the list refreshes every 5 minutes.</li>
+<li>Not interested in a PR? Hover and click ✕ to remove it from the list. It stays hidden until you choose Show Removed PRs in the menu.</li>
 <li>Setup takes your Atlassian email and an API token, then lets you pick the workspace and repos from lists. The token stays in your Keychain.</li>
 </ul>
 </div>
@@ -218,8 +219,8 @@ Claude Taskbar
 <div style="max-width: 1160px; margin: 0 auto; padding: 96px 24px; display: flex; flex-wrap: wrap; gap: 24px">
 <div style="flex: 1 1 420px; min-width: 0; box-sizing: border-box; padding: 36px; border-radius: 20px; background: #FFFFFF; border: 0.5px solid rgba(31,30,29,0.15); display: flex; flex-direction: column; gap: 20px; align-items: flex-start">
 <h2 style="margin: 0; font-family: 'Anthropic Serif', Georgia, 'Times New Roman', Times, serif; font-weight: 400; font-size: 36px; line-height: 1.2">Download Claude Taskbar</h2>
-<a href="Claude-Taskbar-1.4.0.dmg" download style="display: inline-flex; align-items: center; gap: 10px; min-height: 52px; box-sizing: border-box; padding: 0 24px; border-radius: 12px; background: #141413; color: #FAF9F5; text-decoration: none; font-size: 17px; font-weight: 500"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"></path><path d="m7 10 5 5 5-5"></path><path d="M5 20h14"></path></svg>Download for macOS</a>
-<p style="margin: 0; font-size: 14px; color: #5E5D59">Version 1.4.0 · Claude-Taskbar-1.4.0.dmg</p>
+<a href="Claude-Taskbar-1.4.1.dmg" download style="display: inline-flex; align-items: center; gap: 10px; min-height: 52px; box-sizing: border-box; padding: 0 24px; border-radius: 12px; background: #141413; color: #FAF9F5; text-decoration: none; font-size: 17px; font-weight: 500"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"></path><path d="m7 10 5 5 5-5"></path><path d="M5 20h14"></path></svg>Download for macOS</a>
+<p style="margin: 0; font-size: 14px; color: #5E5D59">Version 1.4.1 · Claude-Taskbar-1.4.1.dmg</p>
 <div style="display: flex; flex-direction: column; gap: 8px">
 <h3 style="margin: 0; font-size: 16px; font-weight: 600">You’ll need</h3>
 <ul style="margin: 0; padding-left: 20px; color: #3D3D3A; display: flex; flex-direction: column; gap: 4px">
@@ -251,11 +252,11 @@ Claude Taskbar
 <div style="display: flex; flex-direction: column; border-top: 0.5px solid rgba(31,30,29,0.3)">
 <details style="padding: 20px 0; border-bottom: 0.5px solid rgba(31,30,29,0.3)">
 <summary style="font-size: 18px; font-weight: 500">Does it send my data anywhere?</summary>
-<p style="margin: 12px 0 0; color: #3D3D3A">No. Everything stays on your Mac. Session status is written to small files in ~/.claude-taskbar, only your account can read them, and the Chrome extension talks to the app directly through Chrome's native messaging, with no network port. The one exception is Bitbucket, if you connect it: the app then reads your pull requests from api.bitbucket.org, and your API token stays in your Keychain.</p>
+<p style="margin: 12px 0 0; color: #3D3D3A">No. Everything stays on your Mac. Session status is written to small files in ~/.claude-taskbar, only your account can read them, and the Chrome extension talks to the app directly through Chrome's native messaging, with no network port. The one exception is Bitbucket, if you connect it: the app then reads your pull requests from api.bitbucket.org, and your API token stays in your Keychain. The same goes for Anthropic if you turn on Show Plan Usage Without a Terminal: the app then asks api.anthropic.com for your plan usage every few minutes.</p>
 </details>
 <details style="padding: 20px 0; border-bottom: 0.5px solid rgba(31,30,29,0.3)">
 <summary style="font-size: 18px; font-weight: 500">Where does the usage bar come from?</summary>
-<p style="margin: 12px 0 0; color: #3D3D3A">From Claude Code itself: it’s the same plan usage that /usage shows. Claude Code only shares those numbers with a status line, so if you don’t have one, Claude Taskbar adds a small one that shows the model and your usage. It never replaces a status line you already have, and Disconnect from Claude Code removes it. The bar appears once a Claude Code session has drawn its status line, on plans that report usage.</p>
+<p style="margin: 12px 0 0; color: #3D3D3A">From Claude Code itself: it’s the same plan usage that /usage shows. Claude Code only shares those numbers with a status line, so if you don’t have one, Claude Taskbar adds a small one that shows the model and your usage. It never replaces a status line you already have, and Disconnect from Claude Code removes it. The bar appears once a Claude Code session has drawn its status line, on plans that report usage. Only use the Claude desktop app? Turn on Show Plan Usage Without a Terminal in the menu bar menu (it’s off by default). The app then reads Claude Code’s login from your Keychain and asks Anthropic for the same numbers every 3 minutes. It uses an undocumented endpoint, so it may stop working without notice.</p>
 </details>
 <details style="padding: 20px 0; border-bottom: 0.5px solid rgba(31,30,29,0.3)">
 <summary style="font-size: 18px; font-weight: 500">How do I see my Bitbucket pull requests?</summary>
@@ -290,7 +291,7 @@ Claude Taskbar
 <a href="#features" style="color: #3D3D3A">Features</a>
 <a href="#install" style="color: #3D3D3A">Install</a>
 <a href="#faq" style="color: #3D3D3A">FAQ</a>
-<a href="Claude-Taskbar-1.4.0.dmg" download style="color: #3D3D3A">Download</a>
+<a href="Claude-Taskbar-1.4.1.dmg" download style="color: #3D3D3A">Download</a>
 </nav>
 </div>
 </footer>
