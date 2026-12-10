@@ -88,6 +88,18 @@ Create `~/.claude-taskbar/config.json` to change what the panel shows:
 
 Set any of the first three to `false` to keep that kind of question in the terminal only. `"blocking": true` brings back the old behavior for sessions without `claude-tb`: the panel takes permission prompts and multiple-choice questions and Claude Code waits for them (**Answer in terminal** hands it back; after `timeout_seconds` it goes back by itself).
 
+### Plan usage without a terminal (optional)
+
+The usage bar normally gets its numbers from a terminal session's status line, which the Claude desktop app doesn't run. If you only use the desktop app, choose **Show Plan Usage Without a Terminal** in the menu bar icon (`"desktop_usage": true` in `config.json`). It's off by default.
+
+While it's on, Claude Taskbar runs `usage_poller.py` every 3 minutes. It reads Claude Code's own login from your Keychain and asks Anthropic's usage endpoint for the same numbers `/usage` shows. It makes no model call, and the login is only held in memory, never saved or logged. Caveats:
+
+- **The endpoint isn't documented**, so it may change or stop working without notice. The bar then keeps its last numbers.
+- **It uses the terminal's Claude Code login**, not the desktop app's. That login expires every few hours; when it has, the poller runs one tiny `claude -p` call (Haiku, no tools or hooks, at most once per 30 minutes) so Claude Code renews it, which uses a sliver of your plan. If the terminal is logged out altogether, run `claude auth login` once.
+- When a terminal session's status line has written usage in the last few minutes, the poller leaves it alone.
+
+Problems are logged to `~/.claude-taskbar/usage_poller.log`.
+
 ## Bitbucket PRs (optional)
 
 The panel can also list your Bitbucket Cloud pull requests. It's off until you turn it on, and read-only: it never changes anything on Bitbucket.
@@ -109,7 +121,7 @@ The token is stored in the macOS Keychain. Because the app is not signed with a 
 | Green | Claude finished its reply |
 | Grey | Idle |
 
-- **Plan usage:** the bottom of the panel shows how much of your plan's current session (5-hour) limit is used, as a bar with the reset time, plus the weekly limit underneath — the same numbers as Claude Code's `/usage`. Claude Code shares them only with a status line command, so Claude Taskbar adds one (`statusline.py`, showing the model and these percentages) if you don't already have a status line; it never replaces yours, and Disconnect removes it. The bar appears after a Claude Code session has drawn its status line, and only for plans that report usage.
+- **Plan usage:** the bottom of the panel shows how much of your plan's current session (5-hour) limit is used, as a bar with the reset time, plus the weekly limit underneath — the same numbers as Claude Code's `/usage`. Claude Code shares them only with a status line command, so Claude Taskbar adds one (`statusline.py`, showing the model and these percentages) if you don't already have a status line; it never replaces yours, and Disconnect removes it. The bar appears after a Claude Code session has drawn its status line, and only for plans that report usage. If you only use the Claude desktop app, see **Plan usage without a terminal** below.
 - **Subagents:** a Claude Code row shows how many subagents are working on that task (for example "· 3 subagents"); hover over the row to see what each one is doing. A task whose turn has ended stays blue while background subagents are still running.
 - **Click a Claude Code row** to bring its terminal or editor app to the front.
 - **Click a claude.ai row** to switch to that Chrome tab. macOS asks once for permission to control Chrome.

@@ -1301,7 +1301,8 @@ enum Setup {
     static func installScripts() {
         let fm = FileManager.default
         try? fm.createDirectory(atPath: baseDir, withIntermediateDirectories: true)
-        for name in ["claude_hook.py", "channel_server.py", "panel_link.py", "native_host.py", "statusline.py"] {
+        for name in ["claude_hook.py", "channel_server.py", "panel_link.py", "native_host.py", "statusline.py",
+                     "usage_poller.py"] {
             let src = resources + "/" + name, dst = baseDir + "/" + name
             guard fm.fileExists(atPath: src) else { continue }
             try? fm.removeItem(atPath: dst)
@@ -1373,6 +1374,20 @@ enum Setup {
         set {
             var cfg = readJSON(baseDir + "/config.json") ?? [:]
             cfg["blocking"] = newValue
+            if let data = try? JSONSerialization.data(withJSONObject: cfg, options: [.prettyPrinted]) {
+                try? data.write(to: URL(fileURLWithPath: baseDir + "/config.json"), options: .atomic)
+            }
+        }
+    }
+
+    /// config.json "desktop_usage" (opt-in, off by default): the app runs usage_poller.py every
+    /// 3 minutes, which reads Claude Code's own login from the Keychain and asks Anthropic's
+    /// (undocumented) usage endpoint, so the usage bar works without a terminal session.
+    static var desktopUsage: Bool {
+        get { (readJSON(baseDir + "/config.json")?["desktop_usage"] as? Bool) ?? false }
+        set {
+            var cfg = readJSON(baseDir + "/config.json") ?? [:]
+            cfg["desktop_usage"] = newValue
             if let data = try? JSONSerialization.data(withJSONObject: cfg, options: [.prettyPrinted]) {
                 try? data.write(to: URL(fileURLWithPath: baseDir + "/config.json"), options: .atomic)
             }
@@ -1746,7 +1761,7 @@ final class UsageFooter: NSView {
         value.stringValue = resets > 0 ? "\(Int(used.rounded()))% · resets \(UsageFooter.resetText(resets))"
                                        : "\(Int(used.rounded()))%"
         value.textColor = used >= 90 ? .systemRed : used >= 70 ? .systemOrange : .secondaryLabelColor
-        toolTip = "Plan usage reported by Claude Code (same as /usage). Updates whenever a Claude Code session redraws its status line."
+        toolTip = "Plan usage reported by Claude Code (same as /usage). Updates whenever a Claude Code session redraws its status line, and every 3 minutes with Show Plan Usage Without a Terminal on."
         if session != nil, let (wUsed, wResets) = weekly {
             week.stringValue = "This week: \(Int(wUsed.rounded()))% used" + (wResets > 0 ? " · resets \(UsageFooter.resetText(wResets))" : "")
             week.isHidden = false
@@ -1930,6 +1945,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var prFailedRepos: [String] = []
     private var prFetching = false
     private var prTimer: Timer?
+    private var usageItem: NSMenuItem!
+    private var usageTimer: Timer?
+    private var usagePolling = false               // one usage_poller.py at a time
     private var prCheckedAt = 0.0                 // when the last fetch finished, good or not
     private var prGeneration = 0                  // results of fetches started before a settings change are dropped
     private var prSignature = ""
@@ -1983,6 +2001,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if Setup.hooksConnected { Setup.run(python, [Setup.resources + "/install_hooks.py"]) }
         }
         answers.start()
+        startUsageTimer()
         // After the panel, menu and panel.sock exist: a Keychain prompt (after an ad-hoc update) must not hold them up.
         readBitbucketToken()   // fetches once the token is in
         DispatchQueue.main.async { Setup.firstRunIfNeeded() }
@@ -2100,6 +2119,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         blockingItem = NSMenuItem(title: "Answer Questions in Panel (Terminal Waits)",
                                   action: #selector(toggleBlocking), keyEquivalent: "")
         blockingItem.target = self
+        usageItem = NSMenuItem(title: "Show Plan Usage Without a Terminal", action: #selector(toggleDesktopUsage),
+                               keyEquivalent: "")
+        usageItem.target = self
         loginItem = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
         loginItem.target = self
         let about = NSMenuItem(title: "About Claude Taskbar", action: #selector(showAbout), keyEquivalent: "")
@@ -2112,6 +2134,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(connectItem)
         menu.addItem(blockingItem)
+        menu.addItem(usageItem)
         menu.addItem(sync)
         menu.addItem(chrome)
         menu.addItem(bitbucketItem)
@@ -2134,6 +2157,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         restorePRsItem.isEnabled = !prRemoved.isEmpty
         loginItem.state = Setup.opensAtLogin ? .on : .off
         blockingItem.state = Setup.blocking ? .on : .off
+        usageItem.state = Setup.desktopUsage ? .on : .off
     }
 
     @objc private func toggleConnect() {
@@ -2462,6 +2486,47 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func setUpSync() { Setup.setUpTwoWaySync() }
 
     @objc private func toggleBlocking() { Setup.blocking.toggle() }
+
+    // MARK: Plan usage without a terminal
+
+    @objc private func toggleDesktopUsage() {
+        if Setup.desktopUsage {
+            Setup.desktopUsage = false
+            startUsageTimer()
+            return
+        }
+        let text = """
+        Claude Code shares plan usage only with a terminal session's status line, so if you only use the Claude desktop app the usage bar stays empty.
+
+        With this on, Claude Taskbar checks your usage every 3 minutes: it reads Claude Code's own login from your Keychain and asks Anthropic's usage endpoint (the same numbers as /usage). The login stays on this Mac and is never saved anywhere else. The endpoint isn't documented, so it may stop working without notice.
+
+        The terminal login it reads expires every few hours. When it does, Claude Taskbar runs one tiny claude -p call (Haiku, at most once per 30 minutes) so Claude Code renews it; that uses a sliver of your plan. If the terminal is logged out, run claude auth login once.
+        """
+        guard Setup.alert("Show plan usage without a terminal?", text, buttons: ["Turn On", "Cancel"])
+                == .alertFirstButtonReturn else { return }
+        Setup.desktopUsage = true
+        startUsageTimer()
+    }
+
+    /// Runs usage_poller.py now and every 3 minutes while "desktop_usage" is on; stops otherwise.
+    private func startUsageTimer() {
+        usageTimer?.invalidate()
+        usageTimer = nil
+        guard Setup.desktopUsage else { return }
+        pollUsage()
+        usageTimer = Timer.scheduledTimer(withTimeInterval: 180, repeats: true) { [weak self] _ in self?.pollUsage() }
+    }
+
+    /// Off the main thread: the script may wait on the network, the Keychain or a renewal call.
+    /// The panel picks up usage.json on its next refresh.
+    private func pollUsage() {
+        guard !usagePolling, Setup.hasCommandLineTools() else { return }
+        usagePolling = true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            Setup.run(python, [baseDir + "/usage_poller.py"])
+            DispatchQueue.main.async { self?.usagePolling = false }
+        }
+    }
 
     @objc private func toggleLogin() { Setup.setOpensAtLogin(!Setup.opensAtLogin) }
 
