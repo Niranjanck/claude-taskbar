@@ -2931,11 +2931,31 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
 @main
 enum Main {
+    /// A main menu with only Edit: without it, ⌘V and friends do nothing in text fields (e.g. pasting the Bitbucket token).
+    static func editMenu() -> NSMenu {
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let editItem = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
+        editItem.submenu = edit
+        let main = NSMenu()
+        main.addItem(NSMenuItem(title: "Claude Taskbar", action: nil, keyEquivalent: ""))   // the first item is the app menu
+        main.addItem(editItem)
+        return main
+    }
+
     static func main() {
         let app = NSApplication.shared
         let controller = Controller()
         app.delegate = controller
         app.setActivationPolicy(.accessory)   // no Dock icon
+        app.mainMenu = editMenu()   // never shown (no Dock icon), but text fields get ⌘X/⌘C/⌘V/⌘A/⌘Z through it
         withExtendedLifetime(controller) { app.run() }   // NSApplication.delegate is weak
     }
 }
