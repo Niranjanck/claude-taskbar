@@ -17,10 +17,10 @@ bash build-app.sh
 
 This builds `dist/Claude Taskbar.app` for both Apple silicon and Intel Macs, and packs it two ways:
 
-- `dist/Claude-Taskbar-1.3.2.dmg`: the file you share. It contains the app, a shortcut to Applications, and a "Read Me First" for the person installing it (the same text as `INSTALL.txt`).
-- `dist/Claude-Taskbar-1.3.2.pkg`: an installer that puts the app in /Applications, for deploying through MDM. Set `INSTALLER_ID="Developer ID Installer: Your Company (TEAMID)"` to sign it.
+- `dist/Claude-Taskbar-1.4.0.dmg`: the file you share. It contains the app, a shortcut to Applications, and a "Read Me First" for the person installing it (the same text as `INSTALL.txt`).
+- `dist/Claude-Taskbar-1.4.0.pkg`: an installer that puts the app in /Applications, for deploying through MDM. Set `INSTALLER_ID="Developer ID Installer: Your Company (TEAMID)"` to sign it.
 
-To set the version number: `VERSION=1.3.2 bash build-app.sh`.
+To set the version number: `VERSION=1.4.0 bash build-app.sh`.
 
 ### Opening without a security warning
 
@@ -60,7 +60,7 @@ Channels are a Claude Code research preview: Claude Code shows a warning about d
 
 ### Answer in the panel, terminal waits
 
-Without channels (or when your organization has turned them off; Claude Code then says "blocked by org policy" when `claude-tb` starts), the panel can't share a prompt with the terminal. This mode is separate from channels: it uses Claude Code's standard hooks and doesn't load or enable a channel. It is off by default. Because it lets the panel approve permission prompts, an organization that turned channels off should decide whether to allow it before rolling Claude Taskbar out; managed settings can restrict hooks. Choose **Answer Questions in Panel (Terminal Waits)** in the menu bar icon (`"blocking": true` in `config.json`): permission prompts get **Yes / No**, multiple-choice questions get their options, and questions at the end of a reply get a reply box. Claude Code waits for your answer; **Answer in terminal** hands the question back, and so does a timeout (10 minutes for permission prompts and multiple choice, 2 minutes for questions at the end of a reply, since a reply typed in the terminal waits for that) or quitting the panel. Press Esc in the terminal to stop waiting right away.
+Without channels (or when your organization has turned them off; Claude Code then says "blocked by org policy" when `claude-tb` starts), the panel can't share a prompt with the terminal. This mode is separate from channels: it uses Claude Code's standard hooks and doesn't load or enable a channel. It is off by default. Because it lets the panel approve permission prompts, an organization that turned channels off should decide whether to allow it before rolling Claude Taskbar out; managed settings can restrict hooks. Choose **Answer Questions in Panel (Terminal Waits)** in the menu bar icon (`"blocking": true` in `config.json`): permission prompts get **Yes / No** and multiple-choice questions get their options. Claude Code waits for your answer, and the terminal can't answer while it waits; **Answer in terminal** hands the question back, and so does a timeout (`timeout_seconds`, 60 seconds by default) or quitting the panel. Press Esc in the terminal to stop waiting right away. Questions at the end of a reply never wait, even in this mode: reply in the terminal (Claude Code would hold a reply typed there until the panel's wait ended).
 
 ### Sessions started with plain `claude`
 
@@ -82,11 +82,23 @@ Create `~/.claude-taskbar/config.json` to change what the panel shows:
   "choices": true,
   "replies": true,
   "blocking": false,
-  "timeout_seconds": 600
+  "timeout_seconds": 60
 }
 ```
 
-Set any of the first three to `false` to keep that kind of question in the terminal only. `"blocking": true` brings back the old behavior for sessions without `claude-tb`: the panel takes the question and Claude Code waits for it (**Answer in terminal** hands it back; after `timeout_seconds` it goes back by itself).
+Set any of the first three to `false` to keep that kind of question in the terminal only. `"blocking": true` brings back the old behavior for sessions without `claude-tb`: the panel takes permission prompts and multiple-choice questions and Claude Code waits for them (**Answer in terminal** hands it back; after `timeout_seconds` it goes back by itself).
+
+## Bitbucket PRs (optional)
+
+The panel can also list your Bitbucket Cloud pull requests. It's off until you turn it on, and read-only: it never changes anything on Bitbucket.
+
+1. In the menu bar icon, choose **Connect Bitbucket…**.
+2. Create an API token at https://id.atlassian.com/manage-profile/security/api-tokens with the scopes `read:user:bitbucket`, `read:workspace:bitbucket`, `read:repository:bitbucket` and `read:pullrequest:bitbucket`. After signing in you pick the workspace and repos from lists.
+3. Enter your Atlassian email, the token and your workspace, then pick the repositories to watch.
+
+A **Claude | PRs** switch appears at the top with counts: orange for PRs waiting for your approval, grey for your own open PRs. **To review** shows PRs waiting on you in the picked repositories; **Mine** shows your open PRs across the whole workspace. Drafts are left out. Click a PR to open it in your browser. The list refreshes every 5 minutes, or use **Refresh**. The menu bar count still counts only Claude tasks.
+
+The token is stored in the macOS Keychain. Because the app is not signed with a Developer ID, macOS asks for Keychain access once after each app update; choose **Always Allow**. **Bitbucket Settings…** edits the connection and **Disconnect Bitbucket** removes it.
 
 ## The task list
 

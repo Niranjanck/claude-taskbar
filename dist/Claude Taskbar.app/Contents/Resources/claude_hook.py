@@ -9,7 +9,8 @@ Two modes:
                           - PreToolUse(AskUserQuestion)
                           - Stop, when Claude's last line is a question
 
-Claude Code never waits on the panel (unless config.json has "blocking": true):
+Claude Code never waits on the panel (unless config.json has "blocking": true, and even
+then only for permission prompts and multiple choice, never for end-of-reply questions):
   - Sessions started with `claude-tb` are synced through channel_server.py: permission
     prompts and replies can be answered in the panel or the terminal, first answer wins.
   - Other sessions get view-only cards with an "Open Claude Code" button.
@@ -43,11 +44,12 @@ DEFAULT_CONFIG = {
     "permissions": True,      # answer permission prompts in the panel
     "choices": True,          # answer AskUserQuestion in the panel
     "replies": True,          # reply when Claude ends its turn with a question
-    "timeout_seconds": 600,   # blocking mode: then hand the question back to the terminal
-    "blocking": False,        # old behavior: Claude Code waits for the panel's answer
-    # Blocking mode, end-of-reply questions: you may well answer in the terminal instead,
-    # and Claude Code holds that until this wait ends, so keep it short.
-    "reply_timeout_seconds": 120,
+    # Blocking mode: then hand the question back to the terminal. The terminal can't answer
+    # while the hook waits, so keep it short.
+    "timeout_seconds": 60,
+    # Old behavior: Claude Code waits for the panel's answer to permission prompts and
+    # multiple choice. Questions at the end of a reply never wait.
+    "blocking": False,
 }
 
 
@@ -662,18 +664,9 @@ def handle_ask(data):
             qid = f"ch-{pid}-r-{uuid.uuid4().hex[:10]}"
             show_card(data, "reply", title, body, id=qid, live=True, claude_pid=pid)
             return
-        if not blocking:
-            show_card(data, "reply-info", title, body)
-            return
-        q = new_question(data, "reply", title, body)
-        reply_wait = max(10, min(int(cfg["reply_timeout_seconds"]), timeout))
-        answer = ask_panel(q, reply_wait)
-        text = str((answer or {}).get("text") or "").strip()
-        if answer and answer.get("action") == "reply" and text:
-            update_status(data, state="running", detail="Working on your reply")
-            emit({"decision": "block", "reason": f"The user replied (from Claude Taskbar): {text}"})
-        else:
-            update_status(data, state="done", detail="Finished")
+        # Never waits, even in blocking mode: Claude Code holds a reply typed in the terminal
+        # until this hook returns, so waiting here made terminal replies look ignored.
+        show_card(data, "reply-info", title, body)
 
 
 def main():
