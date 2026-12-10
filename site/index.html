@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Claude Taskbar: every Claude task, always on top</title>
-<meta name="description" content="A small floating panel for your Mac that shows what each Claude Code session is doing, and lets you answer Claude's questions without switching windows.">
+<meta name="description" content="A small floating panel for your Mac that shows what each Claude Code session is doing, lets you answer Claude's questions without switching windows, and lists the Bitbucket pull requests waiting for your review.">
 <meta property="og:title" content="Claude Taskbar">
 <meta property="og:description" content="Every Claude task, always on top. A floating panel for Claude Code on macOS.">
 <meta property="og:image" content="icon-512.png">
@@ -32,6 +32,7 @@ Claude Taskbar
 </a>
 <nav aria-label="Main" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; font-size: 15px">
 <a href="#features" style="text-decoration: none; color: #3D3D3A">Features</a>
+<a href="#prs" style="text-decoration: none; color: #3D3D3A">Pull requests</a>
 <a href="#how" style="text-decoration: none; color: #3D3D3A">How it works</a>
 <a href="#install" style="text-decoration: none; color: #3D3D3A">Install</a>
 <a href="#faq" style="text-decoration: none; color: #3D3D3A">FAQ</a>
@@ -43,7 +44,7 @@ Claude Taskbar
 <div style="flex: 1 1 440px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 24px">
 <span style="display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: #F0EEE6; border: 0.5px solid rgba(31,30,29,0.15); font-size: 14px; color: #3D3D3A"><svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="#D97757"></circle></svg>For Claude Code on macOS</span>
 <h1 class="hero-title" style="margin: 0; font-family: 'Anthropic Serif', Georgia, 'Times New Roman', Times, serif; font-weight: 400; font-size: 60px; line-height: 1.08; color: #141413">Every Claude task, always on top.</h1>
-<p style="margin: 0; font-size: 20px; line-height: 1.5; color: #5E5D59; max-width: 34em">A small floating panel for your Mac that shows what each Claude Code session is doing, and lets you answer Claude’s questions without switching windows.</p>
+<p style="margin: 0; font-size: 20px; line-height: 1.5; color: #5E5D59; max-width: 34em">A small floating panel for your Mac that shows what each Claude Code session is doing, lets you answer Claude’s questions without switching windows, and keeps your Bitbucket pull requests one click away.</p>
 <div style="display: flex; flex-wrap: wrap; gap: 12px">
 <a href="Claude-Taskbar-1.4.0.dmg" download style="display: inline-flex; align-items: center; gap: 10px; min-height: 52px; box-sizing: border-box; padding: 0 24px; border-radius: 12px; background: #141413; color: #FAF9F5; text-decoration: none; font-size: 17px; font-weight: 500"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"></path><path d="m7 10 5 5 5-5"></path><path d="M5 20h14"></path></svg>Download for macOS</a>
 <a href="#how" style="display: inline-flex; align-items: center; min-height: 52px; box-sizing: border-box; padding: 0 22px; border-radius: 12px; border: 0.5px solid rgba(31,30,29,0.3); background: #FFFFFF; color: #141413; text-decoration: none; font-size: 17px">See how it works</a>
@@ -52,13 +53,14 @@ Claude Taskbar
 </div>
 
 <div style="flex: 1 1 420px; min-width: 0; display: flex; justify-content: center; padding: 44px 24px; border-radius: 28px; background: #F0EEE6; box-sizing: border-box">
-<div role="img" aria-label="The Claude Taskbar panel showing a permission request and three tasks" style="width: 100%; max-width: 390px; border-radius: 16px; background: #262624; color: #F5F4ED; box-shadow: 0 24px 48px rgba(20,20,19,0.18); padding: 8px 0 10px; font-size: 13px">
+<div role="img" aria-label="The Claude Taskbar panel with the Claude and PRs tabs, showing a permission request and three tasks" style="width: 100%; max-width: 390px; border-radius: 16px; background: #262624; color: #F5F4ED; box-shadow: 0 24px 48px rgba(20,20,19,0.18); padding: 8px 0 10px; font-size: 13px">
 <div style="display: flex; align-items: center; gap: 8px; padding: 6px 12px 8px">
 <svg viewBox="0 0 512 512" width="18" height="18" aria-hidden="true"><rect x="0" y="0" width="512" height="512" rx="114" fill="#15171C"></rect><rect x="92" y="132" width="328" height="268" rx="44" fill="#262A33"></rect><circle cx="150" cy="204" r="20" fill="#5B9BFF"></circle><rect x="184" y="190" width="176" height="28" rx="14" fill="#F1F2F5"></rect><circle cx="150" cy="300" r="20" fill="#3FD07F"></circle><rect x="184" y="286" width="140" height="28" rx="14" fill="#F1F2F5" opacity="0.6"></rect><rect x="370" y="108" width="64" height="64" rx="10" transform="rotate(45 402 140)" fill="#F1F2F5" stroke="#15171C" stroke-width="12"></rect></svg>
 <span style="flex: 1; font-weight: 600; color: #C2C0B6">Claude, 1 needs you, 1 working</span>
 <span style="font-size: 11.5px; color: #9C9A92">Hide list</span>
 <span style="display: inline-flex; width: 18px; height: 18px; border-radius: 9px; background: rgba(245,244,237,0.1); align-items: center; justify-content: center"><span style="width: 8px; height: 2px; border-radius: 1px; background: #B0AEA5"></span></span>
 </div>
+<div style="margin: 0 10px 8px; padding: 2px; border-radius: 8px; background: rgba(245,244,237,0.06); display: flex; gap: 2px"><span style="flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 0; border-radius: 6px; font-size: 12.5px; font-weight: 600; background: rgba(245,244,237,0.13); color: #F5F4ED">Claude <span style="font-size: 11px; font-weight: 400; color: #8D8B84">3</span></span><span style="flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 4px 0; border-radius: 6px; font-size: 12.5px; font-weight: 600; color: #B0AEA5">PRs <span style="display: inline-flex; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: #FF9F0A; color: #141413; font-size: 10.5px; font-weight: 700; align-items: center; justify-content: center">3</span> <span style="display: inline-flex; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: #8E8E93; color: #FFFFFF; font-size: 10.5px; font-weight: 700; align-items: center; justify-content: center">2</span></span></div>
 <div style="margin: 2px 10px 8px; padding: 12px; border-radius: 10px; background: rgba(255,164,58,0.12); border: 1px solid rgba(255,164,58,0.4); display: flex; flex-direction: column; gap: 8px">
 <div style="font-weight: 600; font-size: 13.5px; color: #F5F4ED">web-app wants to run a command</div>
 <code style="font-family: 'Anthropic Mono', 'JetBrains Mono', 'SF Mono', Monaco, 'Courier New', monospace; font-size: 12px; color: #DEDCD1">npx playwright test checkout.spec.ts</code>
@@ -127,6 +129,33 @@ Claude Taskbar
 <p style="margin: 0; color: #5E5D59">Connect Bitbucket Cloud and a PRs tab shows the pull requests waiting for your approval and your own open ones, with counts. Click one to open it in your browser.</p>
 </div>
 </div>
+</div>
+</section>
+<section id="prs" style="max-width: 1160px; margin: 0 auto; padding: 96px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 56px">
+<div style="flex: 1 1 420px; min-width: 0; display: flex; justify-content: center; padding: 44px 24px; border-radius: 28px; background: #F0EEE6; box-sizing: border-box">
+<div role="img" aria-label="The PRs tab: three pull requests waiting for your review" style="width: 100%; max-width: 390px; border-radius: 16px; background: #262624; color: #F5F4ED; box-shadow: 0 24px 48px rgba(20,20,19,0.18); padding: 8px 0 10px; font-size: 13px">
+<div style="display: flex; align-items: center; gap: 8px; padding: 6px 12px 8px">
+<span style="flex: 1; font-weight: 600; color: #C2C0B6">Claude, 1 needs you, 1 working</span>
+<span style="font-size: 11.5px; color: #9C9A92">Hide list</span>
+</div>
+<div style="margin: 0 10px 8px; padding: 2px; border-radius: 8px; background: rgba(245,244,237,0.06); display: flex; gap: 2px"><span style="flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 0; border-radius: 6px; font-size: 12.5px; font-weight: 600; color: #B0AEA5">Claude <span style="font-size: 11px; font-weight: 400; color: #8D8B84">3</span></span><span style="flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 4px 0; border-radius: 6px; font-size: 12.5px; font-weight: 600; background: rgba(245,244,237,0.13); color: #F5F4ED">PRs <span style="display: inline-flex; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: #FF9F0A; color: #141413; font-size: 10.5px; font-weight: 700; align-items: center; justify-content: center">3</span> <span style="display: inline-flex; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: #8E8E93; color: #FFFFFF; font-size: 10.5px; font-weight: 700; align-items: center; justify-content: center">2</span></span></div>
+<div style="display: flex; gap: 6px; padding: 0 12px 6px"><span style="padding: 3px 9px; border-radius: 10px; font-size: 11.5px; background: #FF9F0A; color: #141413; font-weight: 600">To review 3</span><span style="padding: 3px 9px; border-radius: 10px; font-size: 11.5px; background: rgba(245,244,237,0.08); color: #B0AEA5">Mine 2</span></div>
+<div style="display: flex; gap: 10px; padding: 8px 12px"><span style="width: 8px; height: 8px; border-radius: 4px; background: #FF9F0A; margin-top: 6px; flex: none"></span><div style="flex: 1; min-width: 0"><div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 600; font-size: 13.5px">Add retry to the webhook sender</span><span style="font-size: 11.5px; color: #9C9A92">20m</span></div><div style="color: #9C9A92; font-size: 11.5px">api · Meera</div></div></div>
+<div style="display: flex; gap: 10px; padding: 8px 12px"><span style="width: 8px; height: 8px; border-radius: 4px; background: #FF9F0A; margin-top: 6px; flex: none"></span><div style="flex: 1; min-width: 0"><div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 600; font-size: 13.5px">New billing page</span><span style="font-size: 11.5px; color: #9C9A92">1h</span></div><div style="color: #9C9A92; font-size: 11.5px">web-app · Arjun</div></div></div>
+<div style="display: flex; gap: 10px; padding: 8px 12px"><span style="width: 8px; height: 8px; border-radius: 4px; background: #FF9F0A; margin-top: 6px; flex: none"></span><div style="flex: 1; min-width: 0"><div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 600; font-size: 13.5px">Scanner: skip robots-blocked pages</span><span style="font-size: 11.5px; color: #9C9A92">3h</span></div><div style="color: #9C9A92; font-size: 11.5px">scanner · Divya</div></div></div>
+<div style="padding: 8px 12px 0; margin-top: 4px; border-top: 0.5px solid rgba(245,244,237,0.1); display: flex; justify-content: space-between; font-size: 11.5px; color: #9C9A92"><span>Updated just now</span><span>Refresh</span></div>
+</div>
+</div>
+<div style="flex: 1 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+<span style="align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: #F0EEE6; border: 0.5px solid rgba(31,30,29,0.15); font-size: 14px; color: #3D3D3A"><svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="#D97757"></circle></svg>New in 1.4</span>
+<h2 style="margin: 0; font-family: 'Anthropic Serif', Georgia, 'Times New Roman', Times, serif; font-weight: 400; font-size: 42px; line-height: 1.15">Your pull requests, next to your tasks</h2>
+<p style="margin: 0; font-size: 18px; color: #5E5D59">Connect Bitbucket Cloud and a PRs tab joins the panel. The orange count is how many pull requests are waiting for your approval; the grey count is how many of your own are still open.</p>
+<ul style="margin: 0; padding-left: 20px; color: #3D3D3A; display: flex; flex-direction: column; gap: 8px">
+<li><strong>To review</strong> lists the open PRs where you’re a reviewer and haven’t approved yet, in the repos you pick.</li>
+<li><strong>Mine</strong> lists your own open PRs across the workspace, with approvals and requested changes.</li>
+<li>Click a PR to open it in your browser. Drafts are left out, and the list refreshes every 5 minutes.</li>
+<li>Setup takes your Atlassian email and an API token, then lets you pick the workspace and repos from lists. The token stays in your Keychain.</li>
+</ul>
 </div>
 </section>
 
