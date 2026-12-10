@@ -1,6 +1,6 @@
 # Bitbucket PRs tab: design
 
-Date: 2026-12-10. Status: draft, awaiting approval. Builder check done; open questions answered by the user (Keychain: accept one prompt per update; drafts: excluded).
+Date: 2026-12-10. Status: Implemented on branch bitbucket-prs (2026-12-10); manual checks with a real Bitbucket token pending. Builder check done; open questions answered by the user (Keychain: accept one prompt per update; drafts: excluded).
 
 ## Why
 
