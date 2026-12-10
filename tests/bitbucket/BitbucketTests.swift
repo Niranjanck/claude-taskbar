@@ -152,6 +152,25 @@ func testErrors() {
     if let s = runFetch(mine500, acct, "mine500") { check(s.error == .network, "mine 500 is .network (stale data kept by caller)") }
 }
 
+func testLoginAndRepos() {
+    func login(_ net: FakeNet) -> Result<String, PRFetchError>? {
+        let sem = DispatchSemaphore(value: 0)
+        var out: Result<String, PRFetchError>?
+        checkLogin(email: "a@b.c", token: "t", transport: net.transport) { out = $0; sem.signal() }
+        return sem.wait(timeout: .now() + 5) == .success ? out : nil
+    }
+    check(login(FakeNet { _ in ("{\"uuid\":\"{me}\"}", 200) }) == .success("{me}"), "checkLogin 200 gives uuid")
+    check(login(FakeNet { _ in ("{}", 401) }) == .failure(.auth), "checkLogin 401 is .auth")
+    check(login(FakeNet { _ in ("", 0) }) == .failure(.network), "checkLogin status 0 is .network")
+    check(login(FakeNet { _ in ("{}", 200) }) == .failure(.network), "checkLogin 200 without uuid fails")
+    let net = FakeNet { r in r.url!.path.hasSuffix("/api") ? ("{}", 404) : ("{}", 200) }
+    let sem = DispatchSemaphore(value: 0)
+    var bad: [String] = []
+    checkRepos(acct, token: "t", transport: net.transport) { bad = $0; sem.signal() }
+    check(sem.wait(timeout: .now() + 5) == .success && bad == ["api"], "checkRepos returns the repos that failed")
+    check(net.requests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == basicAuth(email: "a@b.c", token: "t") }, "checkRepos sends Basic auth")
+}
+
 func repoOf2(_ r: URLRequest) -> String { isMine(r) ? "" : repoOf(r) }
 
 func testConcurrency() {
@@ -223,6 +242,7 @@ enum BitbucketTests {
         testErrors()
         testConcurrency()
         testFooter()
+        testLoginAndRepos()
 
         print(failed ? "SOME FAILED" : "ALL PASSED")
         exit(failed ? 1 : 0)

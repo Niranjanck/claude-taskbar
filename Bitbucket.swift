@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 /// One pull request, reduced to what the panel shows. `updated` is epoch seconds.
 struct PullRequest: Equatable {
@@ -89,7 +90,7 @@ struct BitbucketAccount: Equatable {
     var userUUID: String
 }
 
-enum PRFetchError: Equatable { case auth, rateLimited, network, keychain }
+enum PRFetchError: Error, Equatable { case auth, rateLimited, network, keychain }
 
 struct PRSnapshot {
     var toReview: [PullRequest]
@@ -241,5 +242,99 @@ func prFooterText(_ s: PRSnapshot?, lastGood: Double?, now: Double) -> String {
         if s.failedRepos.count == 1 { text += " \u{00B7} 1 repo couldn't be checked" }
         else if s.failedRepos.count > 1 { text += " \u{00B7} \(s.failedRepos.count) repos couldn't be checked" }
         return text
+    }
+}
+
+// MARK: - Keychain and settings
+
+/// The API token lives only here: a generic password with the default access list.
+enum BitbucketKeychain {
+    static let service = "com.claudetaskbar.bitbucket"
+
+    private static func query(_ account: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+    }
+
+    static func save(_ token: String, account: String) -> Bool {
+        SecItemDelete(query(account) as CFDictionary)
+        var q = query(account)
+        q[kSecValueData as String] = Data(token.utf8)
+        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
+    }
+
+    /// Any failure (not found, denied, cancelled, no UI available) is `.keychain`.
+    static func read(account: String) -> Result<String, PRFetchError> {
+        var q = query(account)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess,
+              let data = out as? Data, let token = String(data: data, encoding: .utf8) else { return .failure(.keychain) }
+        return .success(token)
+    }
+
+    static func delete(account: String) { SecItemDelete(query(account) as CFDictionary) }
+}
+
+/// Non-secret settings, in UserDefaults.
+enum BitbucketSettings {
+    static func load() -> BitbucketAccount? {
+        let d = UserDefaults.standard
+        guard let email = d.string(forKey: "bbEmail"), !email.isEmpty,
+              let ws = d.string(forKey: "bbWorkspace"), !ws.isEmpty,
+              let uuid = d.string(forKey: "bbUserUUID"), !uuid.isEmpty else { return nil }
+        return BitbucketAccount(email: email, workspace: ws, repos: d.stringArray(forKey: "bbRepos") ?? [], userUUID: uuid)
+    }
+
+    static func save(_ a: BitbucketAccount) {
+        let d = UserDefaults.standard
+        d.set(a.email, forKey: "bbEmail")
+        d.set(a.workspace, forKey: "bbWorkspace")
+        d.set(a.repos, forKey: "bbRepos")
+        d.set(a.userUUID, forKey: "bbUserUUID")
+    }
+
+    static func clear() {
+        let d = UserDefaults.standard
+        for k in ["bbEmail", "bbWorkspace", "bbRepos", "bbUserUUID"] { d.removeObject(forKey: k) }
+    }
+}
+
+private func authedGET(_ url: URL, email: String, token: String) -> URLRequest {
+    var r = URLRequest(url: url)
+    r.setValue(basicAuth(email: email, token: token), forHTTPHeaderField: "Authorization")
+    r.setValue("application/json", forHTTPHeaderField: "Accept")
+    return r
+}
+
+/// Signs in with the token and returns the user's uuid.
+func checkLogin(email: String, token: String, transport: Transport, done: @escaping (Result<String, PRFetchError>) -> Void) {
+    transport(authedGET(bitbucketURL(path: ["user"], query: []), email: email, token: token)) { data, status, _ in
+        if status == 401 || status == 403 { done(.failure(.auth)); return }
+        if status == 429 { done(.failure(.rateLimited)); return }
+        guard (200..<300).contains(status), let data = data,
+              let uuid = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["uuid"] as? String, !uuid.isEmpty
+        else { done(.failure(.network)); return }
+        done(.success(uuid))
+    }
+}
+
+/// Returns the repos (in order) that didn't answer 200. The callback may run on any queue.
+func checkRepos(_ a: BitbucketAccount, token: String, transport: Transport, done: @escaping ([String]) -> Void) {
+    guard !a.repos.isEmpty else { done([]); return }
+    let lock = NSLock()
+    var ok = [Bool](repeating: false, count: a.repos.count)
+    var left = a.repos.count
+    for (i, repo) in a.repos.enumerated() {
+        transport(authedGET(bitbucketURL(path: ["repositories", a.workspace, repo], query: [("fields", "slug")]),
+                            email: a.email, token: token)) { _, status, _ in
+            lock.lock()
+            ok[i] = status == 200
+            left -= 1
+            let finished = left == 0
+            let snapshot = ok
+            lock.unlock()
+            if finished { done(a.repos.enumerated().filter { !snapshot[$0.offset] }.map { $0.element }) }
+        }
     }
 }

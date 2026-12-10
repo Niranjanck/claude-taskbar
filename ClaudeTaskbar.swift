@@ -1532,6 +1532,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var panelItem: NSMenuItem!
     private var hotKey: EventHotKeyRef?
     private var connectItem: NSMenuItem!
+    private var bitbucketItem: NSMenuItem!
+    private var disconnectBitbucketItem: NSMenuItem!
+    private var bbAccount: BitbucketAccount?
+    private var bbToken: String?
+    private var bbTokenError: PRFetchError?
     private var loginItem: NSMenuItem!
     private var blockingItem: NSMenuItem!
     private var panel: KeyablePanel!
@@ -1565,6 +1570,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         // The folder holds prompts, replies and commands; only this user may read it.
         try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: baseDir)
+        loadBitbucket()
         buildPanel()
         buildStatusItem()
         saveRemoved()
@@ -1678,6 +1684,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let chrome = NSMenuItem(title: "Set Up Chrome Extension…", action: #selector(setUpChrome),
                                 keyEquivalent: "")
         chrome.target = self
+        bitbucketItem = NSMenuItem(title: "Connect Bitbucket…", action: #selector(bitbucketSettings), keyEquivalent: "")
+        bitbucketItem.target = self
+        disconnectBitbucketItem = NSMenuItem(title: "Disconnect Bitbucket", action: #selector(disconnectBitbucket),
+                                             keyEquivalent: "")
+        disconnectBitbucketItem.target = self
         let sync = NSMenuItem(title: "Two-Way Sync with claude-tb…", action: #selector(setUpSync),
                               keyEquivalent: "")
         sync.target = self
@@ -1697,6 +1708,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(blockingItem)
         menu.addItem(sync)
         menu.addItem(chrome)
+        menu.addItem(bitbucketItem)
+        menu.addItem(disconnectBitbucketItem)
         if #available(macOS 13.0, *) { menu.addItem(loginItem) }
         menu.addItem(.separator())
         menu.addItem(about)
@@ -1708,12 +1721,132 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         panelItem.title = panel.isVisible ? "Hide Panel" : "Show Panel"
         connectItem.title = Setup.hooksConnected ? "Disconnect from Claude Code" : "Connect to Claude Code"
+        bitbucketItem.title = bbAccount == nil ? "Connect Bitbucket…" : "Bitbucket Settings…"
+        disconnectBitbucketItem.isHidden = bbAccount == nil
         loginItem.state = Setup.opensAtLogin ? .on : .off
         blockingItem.state = Setup.blocking ? .on : .off
     }
 
     @objc private func toggleConnect() {
         if Setup.hooksConnected { Setup.disconnect() } else { Setup.connect() }
+    }
+
+    // MARK: Bitbucket
+
+    /// Reads the saved settings and the Keychain token. Called at launch and after saving, never from a timer.
+    func loadBitbucket() {
+        bbAccount = BitbucketSettings.load()
+        bbToken = nil
+        bbTokenError = nil
+        guard let a = bbAccount else { return }
+        switch BitbucketKeychain.read(account: a.email) {
+        case .success(let t): bbToken = t
+        case .failure(let e): bbTokenError = e
+        }
+    }
+
+    private func bitbucketDidChange() {
+        // Task 4: fetch PRs and update the panel
+    }
+
+    /// Waits for an asynchronous check. Safe on the main thread: URLSession calls back on its own queue.
+    private func waitFor<T>(_ start: (@escaping (T) -> Void) -> Void) -> T? {
+        let sem = DispatchSemaphore(value: 0)
+        let lock = NSLock()
+        var result: T?
+        start { v in lock.lock(); result = v; lock.unlock(); sem.signal() }
+        guard sem.wait(timeout: .now() + 25) == .success else { return nil }
+        lock.lock(); defer { lock.unlock() }
+        return result
+    }
+
+    @objc func bitbucketSettings() {
+        let old = bbAccount
+        var email = old?.email ?? "", workspace = old?.workspace ?? "", repoText = (old?.repos ?? []).joined(separator: ", ")
+        var typedToken = ""
+        while true {
+            let emailField = NSTextField(string: email)
+            let tokenField = NSSecureTextField(string: typedToken)
+            tokenField.placeholderString = old == nil ? "Atlassian API token" : "Leave blank to keep the saved token"
+            let workspaceField = NSTextField(string: workspace)
+            let reposField = NSTextField(string: repoText)
+            reposField.placeholderString = "web-app, api, scanner"
+            let stack = NSStackView()
+            stack.orientation = .vertical
+            stack.alignment = .leading
+            stack.spacing = 6
+            for (label, field) in [("Atlassian email", emailField), ("API token", tokenField),
+                                   ("Workspace", workspaceField), ("Repos (comma-separated)", reposField)] {
+                let l = NSTextField(labelWithString: label)
+                l.font = .systemFont(ofSize: 11)
+                l.textColor = .secondaryLabelColor
+                stack.addArrangedSubview(l)
+                stack.addArrangedSubview(field)
+                field.widthAnchor.constraint(equalToConstant: 340).isActive = true
+            }
+            stack.setFrameSize(stack.fittingSize)
+            let r = Setup.alert("Connect Bitbucket",
+                                "Create an API token at https://id.atlassian.com/manage-profile/security/api-tokens with the scopes read:user:bitbucket, read:repository:bitbucket and read:pullrequest:bitbucket. The token is stored in your Keychain.",
+                                buttons: ["Connect", "Cancel"], accessory: stack)
+            guard r == .alertFirstButtonReturn else { return }
+            email = emailField.stringValue.trimmingCharacters(in: .whitespaces)
+            workspace = workspaceField.stringValue.trimmingCharacters(in: .whitespaces)
+            repoText = reposField.stringValue
+            typedToken = tokenField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            let repos = parseRepoList(repoText)
+            if email.isEmpty || workspace.isEmpty || repos.isEmpty {
+                Setup.alert("Missing information", "Enter the email, workspace and at least one repo.")
+                continue
+            }
+            // The token to check: the one typed, or the saved one (under the old email).
+            var token = typedToken
+            if token.isEmpty, let o = old, case .success(let saved) = BitbucketKeychain.read(account: o.email) { token = saved }
+            if token.isEmpty {
+                Setup.alert("API token needed", "Enter your Atlassian API token.")
+                continue
+            }
+            guard let login: Result<String, PRFetchError> = waitFor({ done in
+                checkLogin(email: email, token: token, transport: urlSessionTransport, done: done)
+            }), case .success(let uuid) = login else {
+                Setup.alert("Couldn't sign in to Bitbucket",
+                            "Check the email and the API token, and that the token has the three scopes. Your entries are kept.")
+                continue
+            }
+            let account = BitbucketAccount(email: email, workspace: workspace, repos: repos, userUUID: uuid)
+            let bad: [String] = waitFor({ done in
+                checkRepos(account, token: token, transport: urlSessionTransport, done: done)
+            }) ?? repos
+            if !bad.isEmpty {
+                let choice = Setup.alert("Some repos couldn't be reached",
+                                         "Bitbucket didn't find or let you read: \(bad.joined(separator: ", ")). Check the spelling and the workspace.",
+                                         buttons: ["Save Anyway", "Edit Repos"])
+                if choice != .alertFirstButtonReturn { continue }
+            }
+            // Save: the token goes to the Keychain only, under the (possibly new) email.
+            if !typedToken.isEmpty || old?.email != email {
+                guard BitbucketKeychain.save(token, account: email) else {
+                    Setup.alert("Couldn't save the token", "The Keychain refused the item. Try again.")
+                    continue
+                }
+            }
+            if let o = old, o.email != email { BitbucketKeychain.delete(account: o.email) }
+            BitbucketSettings.save(account)
+            loadBitbucket()
+            bitbucketDidChange()
+            return
+        }
+    }
+
+    @objc func disconnectBitbucket() {
+        let r = Setup.alert("Disconnect Bitbucket?", "The saved token and settings are removed from this Mac.",
+                            buttons: ["Disconnect", "Cancel"])
+        guard r == .alertFirstButtonReturn else { return }
+        if let email = bbAccount?.email ?? BitbucketSettings.load()?.email { BitbucketKeychain.delete(account: email) }
+        BitbucketSettings.clear()
+        bbAccount = nil
+        bbToken = nil
+        bbTokenError = nil
+        bitbucketDidChange()   // Task 4 also switches the panel to the Claude tab
     }
 
     @objc private func setUpChrome() { Setup.setUpChromeExtension() }
