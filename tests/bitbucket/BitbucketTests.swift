@@ -235,6 +235,44 @@ func testLoginAndRepos() {
     check(net.requests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == basicAuth(email: "a@b.c", token: "t") }, "checkRepos sends Basic auth")
 }
 
+func testPickers() {
+    // parsing: wrapped workspaces, flat repos, missing name falls back to slug
+    let ws = parseChoicePage(Data(#"{"values":[{"workspace":{"slug":"acme","name":"Acme Inc"}},{"workspace":{"slug":"solo"}}],"next":"https://api.bitbucket.org/2.0/user/workspaces?page=2"}"#.utf8))
+    check(ws?.choices == [BitbucketChoice(slug: "acme", name: "Acme Inc"), BitbucketChoice(slug: "solo", name: "solo")], "workspace page parses wrapped entries")
+    check(ws?.next?.absoluteString == "https://api.bitbucket.org/2.0/user/workspaces?page=2", "workspace page keeps next")
+    let rp = parseChoicePage(Data(#"{"values":[{"slug":"web-app","name":"Web App"},{"name":"no slug"}]}"#.utf8))
+    check(rp?.choices == [BitbucketChoice(slug: "web-app", name: "Web App")], "repo page parses flat entries, skips ones without slug")
+    check(parseChoicePage(Data("nope".utf8)) == nil, "bad JSON is nil")
+    check(workspacesURL().absoluteString == "https://api.bitbucket.org/2.0/user/workspaces?pagelen=100", "workspaces URL")
+    check(reposURL(workspace: "acme").absoluteString.hasPrefix("https://api.bitbucket.org/2.0/repositories/acme?pagelen=100"), "repos URL")
+
+    func run(_ net: FakeNet, _ start: (FakeNet, @escaping (Result<[BitbucketChoice], PRFetchError>) -> Void) -> Void) -> Result<[BitbucketChoice], PRFetchError>? {
+        let sem = DispatchSemaphore(value: 0)
+        var out: Result<[BitbucketChoice], PRFetchError>?
+        start(net) { out = $0; sem.signal() }
+        return sem.wait(timeout: .now() + 5) == .success ? out : nil
+    }
+    // paging, dedupe, sorted by name
+    let paged = FakeNet { r in
+        r.url!.absoluteString.contains("page=2")
+            ? (#"{"values":[{"slug":"api","name":"api"},{"slug":"Zeta","name":"zeta"}]}"#, 200)
+            : (#"{"values":[{"slug":"zeta","name":"zeta"},{"slug":"Beta","name":"Beta"}],"next":"https://api.bitbucket.org/2.0/repositories/acme?page=2"}"#, 200)
+    }
+    let r1 = run(paged) { listRepos(workspace: "acme", email: "a@b.c", token: "t", transport: $0.transport, done: $1) }
+    check(r1 == .success([BitbucketChoice(slug: "api", name: "api"), BitbucketChoice(slug: "Beta", name: "Beta"), BitbucketChoice(slug: "zeta", name: "zeta")]),
+          "listRepos follows next, drops duplicates, sorts by name")
+    check(paged.requests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == basicAuth(email: "a@b.c", token: "t") }, "listRepos sends Basic auth")
+    let foreign = FakeNet { _ in (#"{"values":[],"next":"https://evil.example/2.0/x"}"#, 200) }
+    check(run(foreign) { listRepos(workspace: "acme", email: "a@b.c", token: "t", transport: $0.transport, done: $1) } == .failure(.network)
+          && foreign.requests.count == 1, "foreign next is refused")
+    check(run(FakeNet { _ in ("{}", 403) }) { listWorkspaces(email: "a@b.c", token: "t", transport: $0.transport, done: $1) } == .failure(.auth), "workspaces 403 is .auth")
+    check(run(FakeNet { _ in ("", 0) }) { listWorkspaces(email: "a@b.c", token: "t", transport: $0.transport, done: $1) } == .failure(.network), "workspaces network error")
+    check(run(FakeNet { _ in ("{}", 429) }) { listWorkspaces(email: "a@b.c", token: "t", transport: $0.transport, done: $1) } == .failure(.rateLimited), "workspaces 429")
+    let endless = FakeNet { _ in (#"{"values":[{"slug":"x"}],"next":"https://api.bitbucket.org/2.0/user/workspaces?page=n"}"#, 200) }
+    _ = run(endless) { listWorkspaces(email: "a@b.c", token: "t", transport: $0.transport, done: $1) }
+    check(endless.requests.count == 10, "at most 10 pages")
+}
+
 func repoOf2(_ r: URLRequest) -> String { isMine(r) ? "" : repoOf(r) }
 
 func testConcurrency() {
@@ -309,6 +347,7 @@ enum BitbucketTests {
         testConcurrency()
         testFooter()
         testLoginAndRepos()
+        testPickers()
 
         print(failed ? "SOME FAILED" : "ALL PASSED")
         exit(failed ? 1 : 0)

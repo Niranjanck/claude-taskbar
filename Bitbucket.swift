@@ -380,3 +380,66 @@ func checkRepos(_ a: BitbucketAccount, token: String, transport: Transport, done
         }
     }
 }
+
+// MARK: - Pickers (workspaces, repos)
+
+/// One entry in a picker: the slug used in API paths and a display name.
+struct BitbucketChoice: Equatable {
+    var slug: String
+    var name: String
+}
+
+/// A page of /2.0/user/workspaces (entries wrap a `workspace` object) or /2.0/repositories/{ws} (flat entries).
+func parseChoicePage(_ data: Data) -> (choices: [BitbucketChoice], next: URL?)? {
+    guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+          let values = obj["values"] as? [[String: Any]] else { return nil }
+    let choices: [BitbucketChoice] = values.compactMap { v in
+        let item = (v["workspace"] as? [String: Any]) ?? v
+        guard let slug = item["slug"] as? String, !slug.isEmpty else { return nil }
+        let name = (item["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? slug
+        return BitbucketChoice(slug: slug, name: name)
+    }
+    return (choices, (obj["next"] as? String).flatMap(URL.init(string:)))
+}
+
+func workspacesURL() -> URL {
+    bitbucketURL(path: ["user", "workspaces"], query: [("pagelen", "100")])
+}
+
+func reposURL(workspace: String) -> URL {
+    bitbucketURL(path: ["repositories", workspace],
+                 query: [("pagelen", "100"), ("sort", "slug"), ("fields", "next,values.slug,values.name")])
+}
+
+/// Follows `next` (at most 10 pages, api.bitbucket.org only) and returns every choice, sorted by name.
+/// 401/403 is .auth (for workspaces this usually means the token lacks read:workspace:bitbucket).
+private func listChoices(_ url: URL, email: String, token: String, transport: @escaping Transport,
+                         done: @escaping (Result<[BitbucketChoice], PRFetchError>) -> Void) {
+    var all: [BitbucketChoice] = []
+    var seen = Set<String>()
+    func page(_ url: URL, _ n: Int) {
+        transport(authedGET(url, email: email, token: token)) { data, status, _ in
+            if status == 401 || status == 403 { done(.failure(.auth)); return }
+            if status == 429 { done(.failure(.rateLimited)); return }
+            guard (200..<300).contains(status), let data = data, let p = parseChoicePage(data) else { done(.failure(.network)); return }
+            for c in p.choices where seen.insert(c.slug.lowercased()).inserted { all.append(c) }
+            if let next = p.next, n < 10 {
+                guard isBitbucketAPI(next) else { done(.failure(.network)); return }
+                page(next, n + 1)
+            } else {
+                done(.success(all.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }))
+            }
+        }
+    }
+    page(url, 1)
+}
+
+func listWorkspaces(email: String, token: String, transport: @escaping Transport,
+                    done: @escaping (Result<[BitbucketChoice], PRFetchError>) -> Void) {
+    listChoices(workspacesURL(), email: email, token: token, transport: transport, done: done)
+}
+
+func listRepos(workspace: String, email: String, token: String, transport: @escaping Transport,
+               done: @escaping (Result<[BitbucketChoice], PRFetchError>) -> Void) {
+    listChoices(reposURL(workspace: workspace), email: email, token: token, transport: transport, done: done)
+}

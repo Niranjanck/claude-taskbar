@@ -606,6 +606,66 @@ final class HeaderView: ClickableView {
     }
 }
 
+// MARK: - Bitbucket repo picker
+
+/// Checkboxes for the repos in a workspace, with a filter field. Used as an NSAlert accessory view.
+final class BitbucketRepoPicker: NSObject {
+    let view: NSStackView
+    private let boxes: [(choice: BitbucketChoice, box: NSButton)]
+    private let filter = NSSearchField()
+
+    init(_ repos: [BitbucketChoice], selected: Set<String>) {
+        let wanted = Set(selected.map { $0.lowercased() })
+        boxes = repos.map { r in
+            let b = NSButton(checkboxWithTitle: r.name == r.slug ? r.slug : "\(r.name)  (\(r.slug))", target: nil, action: nil)
+            b.state = wanted.contains(r.slug.lowercased()) ? .on : .off
+            return (r, b)
+        }
+        let list = NSStackView(views: boxes.map { $0.box })
+        list.orientation = .vertical
+        list.alignment = .leading
+        list.spacing = 4
+        list.edgeInsets = NSEdgeInsets(top: 6, left: 6, bottom: 6, right: 6)
+        list.translatesAutoresizingMaskIntoConstraints = false
+        let doc = FlippedView()
+        doc.translatesAutoresizingMaskIntoConstraints = false
+        doc.addSubview(list)
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        scroll.drawsBackground = false
+        scroll.documentView = doc
+        NSLayoutConstraint.activate([
+            list.topAnchor.constraint(equalTo: doc.topAnchor), list.leadingAnchor.constraint(equalTo: doc.leadingAnchor),
+            list.trailingAnchor.constraint(equalTo: doc.trailingAnchor), list.bottomAnchor.constraint(equalTo: doc.bottomAnchor),
+            doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+        ])
+        scroll.widthAnchor.constraint(equalToConstant: 340).isActive = true
+        scroll.heightAnchor.constraint(equalToConstant: CGFloat(min(260, max(80, repos.count * 22 + 12)))).isActive = true
+        filter.placeholderString = "Filter repos"
+        filter.widthAnchor.constraint(equalToConstant: 340).isActive = true
+        let count = NSTextField(labelWithString: "\(repos.count) repos you can see")
+        count.font = .systemFont(ofSize: 11)
+        count.textColor = .secondaryLabelColor
+        view = NSStackView(views: [filter, scroll, count])
+        view.orientation = .vertical
+        view.alignment = .leading
+        view.spacing = 6
+        super.init()
+        filter.target = self
+        filter.action = #selector(applyFilter)
+        view.setFrameSize(view.fittingSize)
+    }
+
+    @objc private func applyFilter() {
+        let q = filter.stringValue.trimmingCharacters(in: .whitespaces).lowercased()
+        for (c, b) in boxes { b.isHidden = !q.isEmpty && !c.slug.lowercased().contains(q) && !c.name.lowercased().contains(q) }
+    }
+
+    /// Ticked repo slugs, in list order.
+    var selected: [String] { boxes.filter { $0.box.state == .on }.map { $0.choice.slug.lowercased() } }
+}
+
 // MARK: - Bitbucket PR views
 
 /// A clickable rounded label with optional extra views (counts, badges) after the text.
@@ -2185,88 +2245,154 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return result
     }
 
+    private static let bbTokenPage = URL(string: "https://id.atlassian.com/manage-profile/security/api-tokens")!
+    private static let bbScopes = "read:user:bitbucket, read:workspace:bitbucket, read:repository:bitbucket and read:pullrequest:bitbucket"
+
+    private func bbLabel(_ s: String) -> NSTextField {
+        let l = NSTextField(labelWithString: s)
+        l.font = .systemFont(ofSize: 11)
+        l.textColor = .secondaryLabelColor
+        return l
+    }
+
+    private func bbStack(_ views: [NSView]) -> NSStackView {
+        let stack = NSStackView(views: views)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        for v in views where (v as? NSTextField)?.isEditable == true || v is NSPopUpButton {
+            v.widthAnchor.constraint(equalToConstant: 340).isActive = true
+        }
+        stack.setFrameSize(stack.fittingSize)
+        return stack
+    }
+
+    /// Three steps: account (email + token) → workspace (picked from the list Bitbucket returns) → repos (checkboxes).
+    /// If a list can't be fetched, that step falls back to typing.
     @objc func bitbucketSettings() {
         let old = bbAccount
-        var email = old?.email ?? "", workspace = old?.workspace ?? "", repoText = (old?.repos ?? []).joined(separator: ", ")
+        var email = old?.email ?? ""
         var typedToken = ""
+        var token = "", uuid = ""
+        var workspaces: [BitbucketChoice]? = nil   // nil: couldn't list, type it
+        var workspace = old?.workspace ?? ""
+        var repos = old?.repos ?? []
+        var typedRepos: [String]? = nil            // set when the repo list couldn't be fetched
+        var step = 1
+
         while true {
-            let emailField = NSTextField(string: email)
-            let tokenField = NSSecureTextField(string: typedToken)
-            tokenField.placeholderString = old == nil ? "Atlassian API token" : "Leave blank to keep the saved token"
-            let workspaceField = NSTextField(string: workspace)
-            let reposField = NSTextField(string: repoText)
-            reposField.placeholderString = "web-app, api, scanner"
-            let stack = NSStackView()
-            stack.orientation = .vertical
-            stack.alignment = .leading
-            stack.spacing = 6
-            for (label, field) in [("Atlassian email", emailField), ("API token", tokenField),
-                                   ("Workspace", workspaceField), ("Repos (comma-separated)", reposField)] {
-                let l = NSTextField(labelWithString: label)
-                l.font = .systemFont(ofSize: 11)
-                l.textColor = .secondaryLabelColor
-                stack.addArrangedSubview(l)
-                stack.addArrangedSubview(field)
-                field.widthAnchor.constraint(equalToConstant: 340).isActive = true
-            }
-            stack.setFrameSize(stack.fittingSize)
-            let r = Setup.alert("Connect Bitbucket",
-                                "Create an API token at https://id.atlassian.com/manage-profile/security/api-tokens with the scopes read:user:bitbucket, read:repository:bitbucket and read:pullrequest:bitbucket. The token is stored in your Keychain.",
-                                buttons: ["Connect", "Cancel"], accessory: stack)
-            guard r == .alertFirstButtonReturn else { return }
-            email = emailField.stringValue.trimmingCharacters(in: .whitespaces)
-            workspace = workspaceField.stringValue.trimmingCharacters(in: .whitespaces)
-            repoText = reposField.stringValue
-            typedToken = tokenField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            let repos = parseRepoList(repoText)
-            if email.isEmpty || workspace.isEmpty || repos.isEmpty {
-                Setup.alert("Missing information", "Enter the email, workspace and at least one repo.")
-                continue
-            }
-            if repos.count > 50 {
-                let choice = Setup.alert("That's a lot of repos",
-                                         "Checking more than 50 repos every 5 minutes can hit Bitbucket's limit of about 1,000 requests an hour.",
-                                         buttons: ["Continue", "Edit Repos"])
-                if choice != .alertFirstButtonReturn { continue }
-            }
-            // The token to check: the one typed, or the saved one (under the old email).
-            var token = typedToken
-            // Prefer the token already read in the background; only read the Keychain here (the user is in this dialog) if it isn't in.
-            if token.isEmpty, old != nil, let t = bbToken { token = t }
-            if token.isEmpty, let o = old, case .success(let saved) = BitbucketKeychain.read(account: o.email) { token = saved }
-            if token.isEmpty {
-                Setup.alert("API token needed", "Enter your Atlassian API token.")
-                continue
-            }
-            guard let login: Result<String, PRFetchError> = waitFor({ done in
-                checkLogin(email: email, token: token, transport: urlSessionTransport, done: done)
-            }), case .success(let uuid) = login else {
-                Setup.alert("Couldn't sign in to Bitbucket",
-                            "Check the email and the API token, and that the token has the three scopes. Your entries are kept.")
-                continue
-            }
-            let account = BitbucketAccount(email: email, workspace: workspace, repos: repos, userUUID: uuid)
-            let bad: [String] = waitFor({ done in
-                checkRepos(account, token: token, transport: urlSessionTransport, done: done)
-            }) ?? repos
-            if !bad.isEmpty {
-                let choice = Setup.alert("Some repos couldn't be reached",
-                                         "Bitbucket didn't find or let you read: \(bad.joined(separator: ", ")). Check the spelling and the workspace.",
-                                         buttons: ["Save Anyway", "Edit Repos"])
-                if choice != .alertFirstButtonReturn { continue }
-            }
-            // Save: the token goes to the Keychain only, under the (possibly new) email.
-            if !typedToken.isEmpty || old?.email != email {
-                guard BitbucketKeychain.save(token, account: email) else {
-                    Setup.alert("Couldn't save the token", "The Keychain refused the item. Try again.")
+            switch step {
+            case 1:
+                let emailField = NSTextField(string: email)
+                emailField.placeholderString = "you@company.com"
+                let tokenField = NSSecureTextField(string: typedToken)
+                tokenField.placeholderString = old == nil ? "Atlassian API token" : "Leave blank to keep the saved token"
+                let r = Setup.alert(old == nil ? "Connect Bitbucket" : "Bitbucket Settings",
+                                    "Sign in with your Atlassian email and an API token. To make one, click Get a Token…, choose \"Create API token with scopes\", pick Bitbucket, and tick \(Self.bbScopes). Copy the token and paste it here. It's stored in your Keychain.",
+                                    buttons: ["Next", "Cancel", "Get a Token…"],
+                                    accessory: bbStack([bbLabel("Atlassian email"), emailField, bbLabel("API token"), tokenField]))
+                email = emailField.stringValue.trimmingCharacters(in: .whitespaces)
+                typedToken = tokenField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                if r == .alertThirdButtonReturn { NSWorkspace.shared.open(Self.bbTokenPage); continue }
+                guard r == .alertFirstButtonReturn else { return }
+                if email.isEmpty { Setup.alert("Email needed", "Enter the email you sign in to Bitbucket with."); continue }
+                token = typedToken
+                if token.isEmpty, old != nil, let t = bbToken { token = t }
+                if token.isEmpty, let o = old, case .success(let saved) = BitbucketKeychain.read(account: o.email) { token = saved }
+                if token.isEmpty { Setup.alert("API token needed", "Paste your Atlassian API token. Click Get a Token… to make one."); continue }
+                guard let login: Result<String, PRFetchError> = waitFor({ done in
+                    checkLogin(email: email, token: token, transport: urlSessionTransport, done: done)
+                }), case .success(let id) = login else {
+                    Setup.alert("Couldn't sign in to Bitbucket",
+                                "Check the email and the API token, and that the token has the scopes \(Self.bbScopes).")
                     continue
                 }
+                uuid = id
+                let (e, t) = (email, token)
+                switch waitFor({ done in listWorkspaces(email: e, token: t, transport: urlSessionTransport, done: done) }) {
+                case .success(let list)? where !list.isEmpty: workspaces = list
+                default: workspaces = nil
+                }
+                if let list = workspaces, !list.contains(where: { $0.slug == workspace }) { workspace = list[0].slug }
+                step = workspaces?.count == 1 ? 3 : 2
+
+            case 2:
+                let accessory: NSStackView
+                var popup: NSPopUpButton?
+                var field: NSTextField?
+                var text = "Choose the workspace your repos are in."
+                if let list = workspaces {
+                    let p = NSPopUpButton(frame: .zero, pullsDown: false)
+                    for w in list { p.addItem(withTitle: w.name == w.slug ? w.slug : "\(w.name) (\(w.slug))") }
+                    p.selectItem(at: list.firstIndex { $0.slug == workspace } ?? 0)
+                    popup = p
+                    accessory = bbStack([bbLabel("Workspace"), p])
+                } else {
+                    let f = NSTextField(string: workspace)
+                    f.placeholderString = "e.g. acme for bitbucket.org/acme"
+                    field = f
+                    text = "Couldn't list your workspaces (the token may be missing read:workspace:bitbucket). Type the workspace ID: it's the first part of a repo's address, bitbucket.org/<workspace>/<repo>."
+                    accessory = bbStack([bbLabel("Workspace"), f])
+                }
+                let r = Setup.alert("Choose a workspace", text, buttons: ["Next", "Back", "Cancel"], accessory: accessory)
+                if let p = popup, let list = workspaces { workspace = list[p.indexOfSelectedItem].slug }
+                if let f = field { workspace = f.stringValue.trimmingCharacters(in: .whitespaces) }
+                if r == .alertSecondButtonReturn { step = 1; continue }
+                guard r == .alertFirstButtonReturn else { return }
+                if workspace.isEmpty { continue }
+                step = 3
+
+            default:
+                let (ws, e, t) = (workspace, email, token)
+                var available: [BitbucketChoice]?
+                if typedRepos == nil, case .success(let list)? = waitFor({ done in
+                    listRepos(workspace: ws, email: e, token: t, transport: urlSessionTransport, done: done)
+                }), !list.isEmpty { available = list }
+                let picker = available.map { BitbucketRepoPicker($0, selected: Set(repos)) }
+                let field = NSTextField(string: repos.joined(separator: ", "))
+                field.placeholderString = "web-app, api, scanner"
+                let r = Setup.alert("Choose repos",
+                                    picker != nil
+                                        ? "Tick the repos where you review PRs in \(workspace). Your own open PRs are found across the whole workspace."
+                                        : "Couldn't list the repos in \(workspace). Type their names, separated by commas.",
+                                    buttons: ["Save", "Back", "Cancel"],
+                                    accessory: picker?.view ?? bbStack([bbLabel("Repos (comma-separated)"), field]))
+                repos = picker?.selected ?? parseRepoList(field.stringValue)
+                typedRepos = picker == nil ? repos : nil
+                if r == .alertSecondButtonReturn { typedRepos = nil; step = workspaces?.count == 1 ? 1 : 2; continue }
+                guard r == .alertFirstButtonReturn else { return }
+                if repos.isEmpty { Setup.alert("No repos picked", "Pick at least one repo."); typedRepos = nil; continue }
+                if repos.count > 50 {
+                    let choice = Setup.alert("That's a lot of repos",
+                                             "Checking more than 50 repos every 5 minutes can hit Bitbucket's limit of about 1,000 requests an hour.",
+                                             buttons: ["Continue", "Edit Repos"])
+                    if choice != .alertFirstButtonReturn { typedRepos = nil; continue }
+                }
+                let account = BitbucketAccount(email: email, workspace: workspace, repos: repos, userUUID: uuid)
+                if picker == nil {   // typed names: check they exist
+                    let bad: [String] = waitFor({ done in
+                        checkRepos(account, token: t, transport: urlSessionTransport, done: done)
+                    }) ?? repos
+                    if !bad.isEmpty {
+                        let choice = Setup.alert("Some repos couldn't be reached",
+                                                 "Bitbucket didn't find or let you read: \(bad.joined(separator: ", ")). Check the spelling and the workspace.",
+                                                 buttons: ["Save Anyway", "Edit Repos"])
+                        if choice != .alertFirstButtonReturn { typedRepos = nil; continue }
+                    }
+                }
+                // Save: the token goes to the Keychain only, under the (possibly new) email.
+                if !typedToken.isEmpty || old?.email != email {
+                    guard BitbucketKeychain.save(token, account: email) else {
+                        Setup.alert("Couldn't save the token", "The Keychain refused the item. Try again.")
+                        continue
+                    }
+                }
+                if let o = old, o.email != email { BitbucketKeychain.delete(account: o.email) }
+                BitbucketSettings.save(account)
+                loadBitbucket()
+                bitbucketDidChange()
+                return
             }
-            if let o = old, o.email != email { BitbucketKeychain.delete(account: o.email) }
-            BitbucketSettings.save(account)
-            loadBitbucket()
-            bitbucketDidChange()
-            return
         }
     }
 
