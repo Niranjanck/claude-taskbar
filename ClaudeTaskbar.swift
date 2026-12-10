@@ -2174,8 +2174,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
 // MARK: - Entry point
 
-let app = NSApplication.shared
-let controller = Controller()
-app.delegate = controller
-app.setActivationPolicy(.accessory)   // no Dock icon
-app.run()
+@main
+enum Main {
+    static func main() {
+        let app = NSApplication.shared
+        let controller = Controller()
+        app.delegate = controller
+        app.setActivationPolicy(.accessory)   // no Dock icon
+        app.run()
+    }
+}

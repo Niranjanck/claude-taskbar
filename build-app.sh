@@ -29,8 +29,8 @@ rm -rf "$OUT"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 echo "Building for Apple silicon and Intel..."
-swiftc -O -target arm64-apple-macos11 "$SRC/ClaudeTaskbar.swift" -o "$OUT/arm64"
-swiftc -O -target x86_64-apple-macos11 "$SRC/ClaudeTaskbar.swift" -o "$OUT/x86_64"
+swiftc -O -parse-as-library -target arm64-apple-macos11 "$SRC/ClaudeTaskbar.swift" "$SRC/Bitbucket.swift" -o "$OUT/arm64"
+swiftc -O -parse-as-library -target x86_64-apple-macos11 "$SRC/ClaudeTaskbar.swift" "$SRC/Bitbucket.swift" -o "$OUT/x86_64"
 lipo -create -output "$APP/Contents/MacOS/ClaudeTaskbar" "$OUT/arm64" "$OUT/x86_64"
 rm "$OUT/arm64" "$OUT/x86_64"
 
