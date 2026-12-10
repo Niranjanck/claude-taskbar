@@ -6,11 +6,11 @@ func check(_ ok: Bool, _ name: String) {
     if !ok { failed = true }
 }
 
-func prJSON(id: Int, draft: Bool, myApproved: Bool) -> String {
+func prJSON(id: Int, draft: Bool, myApproved: Bool, repo: String = "web-app") -> String {
     return """
     {"id": \(id), "title": "New billing page", "draft": \(draft),
      "author": {"display_name": "Meera"},
-     "destination": {"repository": {"slug": "web-app"}},
+     "destination": {"repository": {"slug": "\(repo)"}},
      "updated_on": "2026-12-09T10:11:12.5+00:00",
      "links": {"html": {"href": "https://bitbucket.org/w/web-app/pull-requests/\(id)"}},
      "participants": [
@@ -18,6 +18,165 @@ func prJSON(id: Int, draft: Bool, myApproved: Bool) -> String {
        {"user": {"uuid": "{x}"}, "role": "REVIEWER", "approved": true, "state": "approved"}
      ]}
     """
+}
+
+
+let acct = BitbucketAccount(email: "a@b.c", workspace: "mozilor", repos: ["web-app", "api"], userUUID: "{ab-1}")
+
+func pageJSON(_ prs: [String], next: String? = nil) -> String {
+    let n = next.map { ", \"next\": \"\($0)\"" } ?? ""
+    return "{\"values\": [\(prs.joined(separator: ","))]\(n)}"
+}
+
+/// Fake network: answers each request from `handler` (body, status). Status 0 means a network error.
+final class FakeNet {
+    let lock = NSLock()
+    var requests: [URLRequest] = []
+    var inFlight = 0
+    var maxInFlight = 0
+    var async = false
+    let handler: (URLRequest) -> (String, Int)
+    init(_ handler: @escaping (URLRequest) -> (String, Int)) { self.handler = handler }
+    var transport: Transport {
+        return { req, cb in
+            self.lock.lock()
+            self.requests.append(req)
+            self.inFlight += 1
+            self.maxInFlight = max(self.maxInFlight, self.inFlight)
+            self.lock.unlock()
+            let (body, status) = self.handler(req)
+            let reply = {
+                self.lock.lock(); self.inFlight -= 1; self.lock.unlock()
+                if status == 0 { cb(nil, 0, NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)) }
+                else { cb(Data(body.utf8), status, nil) }
+            }
+            if self.async { DispatchQueue.global().asyncAfter(deadline: .now() + 0.02, execute: reply) } else { reply() }
+        }
+    }
+    func count(_ substring: String) -> Int {
+        lock.lock(); defer { lock.unlock() }
+        return requests.filter { $0.url!.absoluteString.contains(substring) }.count
+    }
+}
+
+/// Runs a fetch and waits up to 5 s. Returns nil (and reports FAIL) on timeout.
+func runFetch(_ net: FakeNet, _ a: BitbucketAccount = acct, _ name: String) -> PRSnapshot? {
+    let sem = DispatchSemaphore(value: 0)
+    let lock = NSLock()
+    var result: PRSnapshot?
+    var calls = 0
+    PRFetcher(transport: net.transport).fetch(a, token: "t") { s in
+        lock.lock(); result = s; calls += 1; lock.unlock()
+        sem.signal()
+    }
+    if sem.wait(timeout: .now() + 5) == .timedOut { check(false, "\(name): done called within 5 s"); return nil }
+    Thread.sleep(forTimeInterval: 0.1)
+    lock.lock(); defer { lock.unlock() }
+    check(calls == 1, "\(name): done called exactly once")
+    return result
+}
+
+func snap(fetchedAt: Double = 0, error: PRFetchError? = nil, failed: [String] = []) -> PRSnapshot {
+    PRSnapshot(toReview: [], mine: [], failedRepos: failed, error: error, fetchedAt: fetchedAt)
+}
+
+func isMine(_ r: URLRequest) -> Bool { r.url!.absoluteString.contains("/workspaces/") }
+func repoOf(_ r: URLRequest) -> String { r.url!.pathComponents[4] }
+
+func testURLs() {
+    let m = URLComponents(url: mineURL(acct), resolvingAgainstBaseURL: false)!
+    check(m.percentEncodedPath == "/2.0/workspaces/mozilor/pullrequests/%7Bab-1%7D", "mine path")
+    check(m.host == "api.bitbucket.org" && m.scheme == "https", "mine host")
+    let mq = Dictionary(uniqueKeysWithValues: (m.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+    check(mq["state"] == "OPEN" && mq["pagelen"] == "50" && (mq["fields"] ?? "").contains("values.draft"), "mine query")
+    let r = URLComponents(url: reviewURL(acct, repo: "web-app"), resolvingAgainstBaseURL: false)!
+    check(r.percentEncodedPath == "/2.0/repositories/mozilor/web-app/pullrequests", "review path")
+    let rq = Dictionary(uniqueKeysWithValues: (r.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+    check(rq["q"] == "state=\"OPEN\" AND reviewers.uuid=\"{ab-1}\"", "review q decoded")
+    let raw = r.percentEncodedQuery ?? ""
+    check(!raw.contains("{") && !raw.contains("\"") && !raw.contains("}"), "review raw query encoded")
+    check(rq["pagelen"] == "50", "review pagelen")
+    check(basicAuth(email: "a@b.c", token: "t") == "Basic YUBiLmM6dA==", "basic auth")
+}
+
+func happyHandler(_ r: URLRequest) -> (String, Int) {
+    if isMine(r) { return (pageJSON([prJSON(id: 1, draft: false, myApproved: false), prJSON(id: 2, draft: true, myApproved: false)]), 200) }
+    let repo = repoOf(r)
+    return (pageJSON([prJSON(id: repo == "api" ? 20 : 10, draft: false, myApproved: false, repo: repo)]), 200)
+}
+
+func testFetchHappy() {
+    let net = FakeNet(happyHandler)
+    guard let s = runFetch(net, acct, "happy") else { return }
+    check(s.mine.map { $0.id } == [1], "happy: mine excludes draft")
+    check(Set(s.toReview.map { $0.id }) == [10, 20] && s.toReview.count == 2, "happy: to review from both repos")
+    check(s.error == nil && s.failedRepos.isEmpty, "happy: no error")
+    let auth = basicAuth(email: acct.email, token: "t")
+    check(net.requests.count == 3 && net.requests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == auth }, "happy: auth header on every request")
+}
+
+func testPaging() {
+    let net = FakeNet { r in
+        guard isMine(r) else { return (pageJSON([]), 200) }
+        let base = "https://api.bitbucket.org/2.0/workspaces/mozilor/pullrequests/%7Bab-1%7D?page=2"
+        if r.url!.absoluteString.contains("page=2") {
+            return (pageJSON([prJSON(id: 1, draft: false, myApproved: false), prJSON(id: 2, draft: false, myApproved: false)], next: base), 200)
+        }
+        return (pageJSON([prJSON(id: 1, draft: false, myApproved: false)], next: base), 200)
+    }
+    guard let s = runFetch(net, acct, "paging") else { return }
+    check(net.count("/workspaces/") == 10, "paging: stops at 10 requests (got \(net.count("/workspaces/")))")
+    check(Set(s.mine.map { $0.id }) == [1, 2] && s.mine.count == 2, "paging: pages merged and deduped")
+}
+
+func testErrors() {
+    let net404 = FakeNet { r in repoOf2(r) == "api" ? ("{}", 404) : happyHandler(r) }
+    if let s = runFetch(net404, acct, "repo404") {
+        check(s.failedRepos == ["api"] && s.toReview.map { $0.id } == [10] && s.error == nil, "repo 404 goes to failedRepos")
+    }
+    let net401 = FakeNet { r in isMine(r) ? ("{}", 401) : happyHandler(r) }
+    if let s = runFetch(net401, acct, "auth") {
+        check(s.error == .auth && s.toReview.isEmpty && s.mine.isEmpty, "401 on mine is .auth, lists empty")
+    }
+    let net403 = FakeNet { r in !isMine(r) && repoOf(r) == "api" ? ("{}", 403) : happyHandler(r) }
+    if let s = runFetch(net403, acct, "auth403") { check(s.error == .auth, "403 on a repo is .auth") }
+    let net429 = FakeNet { r in !isMine(r) && repoOf(r) == "api" ? ("{}", 429) : happyHandler(r) }
+    if let s = runFetch(net429, acct, "429") { check(s.error == .rateLimited && s.mine.isEmpty, "429 is .rateLimited") }
+    let both = FakeNet { r in isMine(r) ? ("{}", 401) : ("{}", 429) }
+    if let s = runFetch(both, acct, "precedence") { check(s.error == .auth, "auth beats rate limit") }
+    let netDown = FakeNet { r in isMine(r) ? ("", 0) : happyHandler(r) }
+    if let s = runFetch(netDown, acct, "network") { check(s.error == .network && s.toReview.isEmpty, "mine status 0 is .network") }
+    let allDown = FakeNet { _ in ("", 0) }
+    if let s = runFetch(allDown, acct, "alldown") { check(s.error == .network, "everything status 0 is .network") }
+    let mine500 = FakeNet { r in isMine(r) ? ("{}", 500) : happyHandler(r) }
+    if let s = runFetch(mine500, acct, "mine500") { check(s.error == .network, "mine 500 is .network (stale data kept by caller)") }
+}
+
+func repoOf2(_ r: URLRequest) -> String { isMine(r) ? "" : repoOf(r) }
+
+func testConcurrency() {
+    var a = acct
+    a.repos = (1...10).map { "repo\($0)" }
+    let net = FakeNet(happyHandler)
+    net.async = true
+    guard let s = runFetch(net, a, "concurrency") else { return }
+    check(net.maxInFlight <= 4, "at most 4 requests in flight (max \(net.maxInFlight))")
+    check(net.maxInFlight >= 2, "requests do run in parallel")
+    check(s.toReview.count == 10 && s.failedRepos.isEmpty, "concurrency: all repos fetched")
+}
+
+func testFooter() {
+    check(prFooterText(snap(fetchedAt: 9_990), lastGood: 9_990, now: 10_000) == "Updated just now", "footer fresh")
+    check(prFooterText(snap(fetchedAt: 9_700), lastGood: 9_700, now: 10_000) == "Updated 5 min ago", "footer minutes")
+    check(prFooterText(snap(error: .auth), lastGood: 9_000, now: 10_000) == "Bitbucket login failed \u{2014} open Bitbucket Settings", "footer auth")
+    check(prFooterText(snap(error: .rateLimited), lastGood: 9_000, now: 10_000) == "Bitbucket rate limit, retrying later", "footer 429")
+    check(prFooterText(snap(error: .network), lastGood: 9_400, now: 10_000) == "Couldn't reach Bitbucket \u{00B7} last updated 10 min ago", "footer offline")
+    check(prFooterText(snap(error: .network), lastGood: nil, now: 10_000) == "Couldn't reach Bitbucket", "footer offline, no last good")
+    check(prFooterText(snap(error: .keychain), lastGood: nil, now: 10_000) == "Keychain access denied", "footer keychain")
+    check(prFooterText(snap(fetchedAt: 9_990, failed: ["a", "b"]), lastGood: 9_990, now: 10_000) == "Updated just now \u{00B7} 2 repos couldn't be checked", "footer failed repos")
+    check(prFooterText(snap(fetchedAt: 9_990, failed: ["a"]), lastGood: 9_990, now: 10_000) == "Updated just now \u{00B7} 1 repo couldn't be checked", "footer one failed repo")
+    check(prFooterText(snap(error: .auth, failed: ["a"]), lastGood: nil, now: 10_000) == "Bitbucket login failed \u{2014} open Bitbucket Settings", "footer error hides repo suffix")
+    check(prFooterText(nil, lastGood: nil, now: 10_000) == "", "footer nil snapshot")
 }
 
 @main
@@ -57,6 +216,13 @@ enum BitbucketTests {
                                 approvals: 0, changesRequested: false, iApproved: false)
         check(toReview([cr, newer]).map { $0.id } == [4, 3], "changes-requested stays in, sorted newest first")
         check(mine([cr, newer]).map { $0.id } == [4, 3], "mine sorted newest first")
+
+        testURLs()
+        testFetchHappy()
+        testPaging()
+        testErrors()
+        testConcurrency()
+        testFooter()
 
         print(failed ? "SOME FAILED" : "ALL PASSED")
         exit(failed ? 1 : 0)

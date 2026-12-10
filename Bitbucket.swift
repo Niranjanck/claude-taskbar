@@ -79,3 +79,167 @@ func parseRepoList(_ text: String) -> [String] {
     }
     return out
 }
+
+// MARK: - Fetching
+
+struct BitbucketAccount: Equatable {
+    var email: String
+    var workspace: String
+    var repos: [String]
+    var userUUID: String
+}
+
+enum PRFetchError: Equatable { case auth, rateLimited, network, keychain }
+
+struct PRSnapshot {
+    var toReview: [PullRequest]
+    var mine: [PullRequest]
+    var failedRepos: [String]
+    var error: PRFetchError?
+    var fetchedAt: Double
+}
+
+/// Sends a request and reports (body, HTTP status, error). The status is 0 on a network error.
+typealias Transport = (URLRequest, @escaping (Data?, Int, Error?) -> Void) -> Void
+
+let urlSessionTransport: Transport = { request, completion in
+    var r = request
+    r.timeoutInterval = 20
+    URLSession.shared.dataTask(with: r) { data, response, error in
+        completion(data, (response as? HTTPURLResponse)?.statusCode ?? 0, error)
+    }.resume()
+}
+
+func basicAuth(email: String, token: String) -> String {
+    "Basic " + Data("\(email):\(token)".utf8).base64EncodedString()
+}
+
+private let pullRequestFields = [
+    "next", "values.id", "values.title", "values.draft", "values.updated_on", "values.author.display_name",
+    "values.destination.repository.slug", "values.links.html.href", "values.participants.approved",
+    "values.participants.state", "values.participants.user.uuid",
+].joined(separator: ",")
+
+/// Percent-encodes everything except unreserved characters, so `{`, `}` and `"` never reach the wire raw.
+private func encodeComponent(_ s: String) -> String {
+    s.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")) ?? s
+}
+
+private func bitbucketURL(path: [String], query: [(String, String)]) -> URL {
+    var c = URLComponents()
+    c.scheme = "https"
+    c.host = "api.bitbucket.org"
+    c.percentEncodedPath = "/2.0/" + path.map(encodeComponent).joined(separator: "/")
+    c.percentEncodedQuery = query.map { "\($0.0)=\(encodeComponent($0.1))" }.joined(separator: "&")
+    return c.url!
+}
+
+/// All my open PRs in the workspace.
+func mineURL(_ a: BitbucketAccount) -> URL {
+    bitbucketURL(path: ["workspaces", a.workspace, "pullrequests", a.userUUID],
+                 query: [("state", "OPEN"), ("pagelen", "50"), ("fields", pullRequestFields)])
+}
+
+/// Open PRs in one repo where I am a reviewer.
+func reviewURL(_ a: BitbucketAccount, repo: String) -> URL {
+    bitbucketURL(path: ["repositories", a.workspace, repo, "pullrequests"],
+                 query: [("q", "state=\"OPEN\" AND reviewers.uuid=\"\(a.userUUID)\""), ("pagelen", "50"), ("fields", pullRequestFields)])
+}
+
+final class PRFetcher {
+    private let transport: Transport
+    private let queue = DispatchQueue(label: "PRFetcher")
+    private let maxConcurrent = 4
+    private let maxPages = 10
+
+    init(transport: @escaping Transport) { self.transport = transport }
+
+    private struct Outcome {
+        var prs: [PullRequest] = []
+        var status = 200   // 0 network error, -1 unreadable body, otherwise the failing HTTP status
+        var ok: Bool { (200..<300).contains(status) }
+    }
+
+    /// Fetches one list, following `next` links. Pages are fetched one after another.
+    private func fetchList(_ url: URL, auth: String, myUUID: String, done: @escaping (Outcome) -> Void) {
+        var seen = Set<String>()
+        var all: [PullRequest] = []
+        func page(_ url: URL, _ n: Int) {
+            var req = URLRequest(url: url)
+            req.setValue(auth, forHTTPHeaderField: "Authorization")
+            req.setValue("application/json", forHTTPHeaderField: "Accept")
+            transport(req) { data, status, _ in
+                guard (200..<300).contains(status) else { done(Outcome(prs: all, status: status)); return }
+                guard let data = data, let p = parsePullRequestPage(data, myUUID: myUUID) else { done(Outcome(prs: all, status: -1)); return }
+                for pr in p.prs where seen.insert("\(pr.repo)#\(pr.id)").inserted { all.append(pr) }
+                if let next = p.next, n < self.maxPages { page(next, n + 1) } else { done(Outcome(prs: all, status: status)) }
+            }
+        }
+        page(url, 1)
+    }
+
+    /// `done` is called once, on the fetcher's queue.
+    func fetch(_ a: BitbucketAccount, token: String, done: @escaping (PRSnapshot) -> Void) {
+        let auth = basicAuth(email: a.email, token: token)
+        // Task 0 is Mine, the rest are the repos in order. At most `maxConcurrent` lists run at once.
+        let urls = [mineURL(a)] + a.repos.map { reviewURL(a, repo: $0) }
+        var outcomes = [Outcome?](repeating: nil, count: urls.count)
+        var next = 0, running = 0, finished = 0
+
+        func finish() {
+            let statuses = outcomes.compactMap { $0?.status }
+            let mineOutcome = outcomes[0]!
+            var error: PRFetchError?
+            if statuses.contains(where: { $0 == 401 || $0 == 403 }) { error = .auth }
+            else if statuses.contains(429) { error = .rateLimited }
+            else if !mineOutcome.ok { error = .network }
+            var failed: [String] = []
+            for (i, repo) in a.repos.enumerated() where !outcomes[i + 1]!.ok { failed.append(repo) }
+            let now = Date().timeIntervalSince1970
+            if error != nil {
+                done(PRSnapshot(toReview: [], mine: [], failedRepos: failed, error: error, fetchedAt: now))
+                return
+            }
+            let reviewing = outcomes.dropFirst().flatMap { $0!.prs }
+            done(PRSnapshot(toReview: toReview(reviewing), mine: mine(mineOutcome.prs), failedRepos: failed, error: nil, fetchedAt: now))
+        }
+
+        func pump() {
+            while running < maxConcurrent && next < urls.count {
+                let i = next
+                next += 1
+                running += 1
+                fetchList(urls[i], auth: auth, myUUID: a.userUUID) { outcome in
+                    self.queue.async {
+                        outcomes[i] = outcome
+                        running -= 1
+                        finished += 1
+                        if finished == urls.count { finish() } else { pump() }
+                    }
+                }
+            }
+        }
+        queue.async { pump() }
+    }
+}
+
+// MARK: - Footer
+
+func prFooterText(_ s: PRSnapshot?, lastGood: Double?, now: Double) -> String {
+    guard let s = s else { return "" }
+    func minutes(_ t: Double) -> Int { max(0, Int((now - t) / 60)) }
+    switch s.error {
+    case .auth?: return "Bitbucket login failed \u{2014} open Bitbucket Settings"
+    case .rateLimited?: return "Bitbucket rate limit, retrying later"
+    case .keychain?: return "Keychain access denied"
+    case .network?:
+        guard let t = lastGood else { return "Couldn't reach Bitbucket" }
+        return "Couldn't reach Bitbucket \u{00B7} last updated \(minutes(t)) min ago"
+    case nil:
+        let m = minutes(s.fetchedAt)
+        var text = m < 1 ? "Updated just now" : "Updated \(m) min ago"
+        if s.failedRepos.count == 1 { text += " \u{00B7} 1 repo couldn't be checked" }
+        else if s.failedRepos.count > 1 { text += " \u{00B7} \(s.failedRepos.count) repos couldn't be checked" }
+        return text
+    }
+}
