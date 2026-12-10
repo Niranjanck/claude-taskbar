@@ -235,6 +235,22 @@ func testLoginAndRepos() {
     check(net.requests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == basicAuth(email: "a@b.c", token: "t") }, "checkRepos sends Basic auth")
 }
 
+func testRemoved() {
+    func pr(_ id: Int, _ repo: String) -> PullRequest {
+        PullRequest(id: id, repo: repo, title: "t", author: "a", url: "u", updated: 0, draft: false,
+                    approvals: 0, changesRequested: false, iApproved: false)
+    }
+    let a = pr(1, "api"), b = pr(1, "web-app"), c = pr(2, "api")
+    check(prKey(a) == "api#1", "prKey is repo#id")
+    check(withoutRemoved([a, b, c], ["api#1"]).map(prKey) == ["web-app#1", "api#2"], "withoutRemoved drops only that repo's PR")
+    let full = PRSnapshot(toReview: [a], mine: [c], failedRepos: [], error: nil, fetchedAt: 0)
+    check(pruneRemoved(["api#1", "api#2", "web-app#9"], after: full) == ["api#1", "api#2"], "prune forgets PRs in neither list")
+    let partial = PRSnapshot(toReview: [a], mine: [], failedRepos: ["web-app"], error: nil, fetchedAt: 0)
+    check(pruneRemoved(["web-app#9"], after: partial) == ["web-app#9"], "prune keeps all when a repo failed")
+    let failed = PRSnapshot(toReview: [], mine: [], failedRepos: [], error: .network, fetchedAt: 0)
+    check(pruneRemoved(["api#1"], after: failed) == ["api#1"], "prune keeps all on an error")
+}
+
 func testPickers() {
     // parsing: wrapped workspaces, flat repos, missing name falls back to slug
     let ws = parseChoicePage(Data(#"{"values":[{"workspace":{"slug":"acme","name":"Acme Inc"}},{"workspace":{"slug":"solo"}}],"next":"https://api.bitbucket.org/2.0/user/workspaces?page=2"}"#.utf8))
@@ -348,6 +364,7 @@ enum BitbucketTests {
         testFooter()
         testLoginAndRepos()
         testPickers()
+        testRemoved()
 
         print(failed ? "SOME FAILED" : "ALL PASSED")
         exit(failed ? 1 : 0)

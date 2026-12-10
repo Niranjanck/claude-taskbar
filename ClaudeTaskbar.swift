@@ -836,7 +836,13 @@ final class PRFilterView: NSView {
 
 /// One pull request: title, then repo and author (to review) or review state (mine), age on the right.
 final class PRRowView: ClickableView {
+    var onRemove: (() -> Void)?
+    private var hovering = false
+    private let age: NSTextField
+    private let removeMark = makeLabel("✕", size: 11, weight: .semibold, color: .secondaryLabelColor)
+
     init(pr: PullRequest, list: String) {
+        age = makeLabel(ageText(pr.updated), size: 11, color: .tertiaryLabelColor)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
@@ -850,7 +856,6 @@ final class PRRowView: ClickableView {
         dot.translatesAutoresizingMaskIntoConstraints = false
 
         let title = makeLabel(pr.title.isEmpty ? "Pull request #\(pr.id)" : pr.title, size: 13, weight: .semibold)
-        let age = makeLabel(ageText(pr.updated), size: 11, color: .tertiaryLabelColor)
         age.setContentCompressionResistancePriority(.required, for: .horizontal)
         age.setContentHuggingPriority(.required, for: .horizontal)
 
@@ -866,7 +871,9 @@ final class PRRowView: ClickableView {
         }
         let detail = makeLabel(second, size: 11, color: secondColor)
 
-        for v in [dot, title, detail, age] { addSubview(v) }
+        removeMark.isHidden = true
+        removeMark.toolTip = "Remove from list"
+        for v in [dot, title, detail, age, removeMark] { addSubview(v) }
         NSLayoutConstraint.activate([
             dot.widthAnchor.constraint(equalToConstant: 8),
             dot.heightAnchor.constraint(equalToConstant: 8),
@@ -881,6 +888,8 @@ final class PRRowView: ClickableView {
             detail.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
             age.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
             age.firstBaselineAnchor.constraint(equalTo: title.firstBaselineAnchor),
+            removeMark.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            removeMark.firstBaselineAnchor.constraint(equalTo: title.firstBaselineAnchor),
         ])
     }
 
@@ -888,8 +897,23 @@ final class PRRowView: ClickableView {
 
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
-        if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick?() }
+        let p = convert(event.locationInWindow, from: nil)
+        guard bounds.contains(p) else { return }
+        if hovering && removeMark.frame.insetBy(dx: -8, dy: -6).contains(p) { onRemove?() } else { onClick?() }
     }
+
+    override func rightMouseDown(with event: NSEvent) {
+        let menu = NSMenu()
+        let open = NSMenuItem(title: "Open in Browser", action: #selector(menuOpen), keyEquivalent: "")
+        open.target = self
+        let remove = NSMenuItem(title: "Remove from List", action: #selector(menuRemove), keyEquivalent: "")
+        remove.target = self
+        menu.addItem(open)
+        menu.addItem(remove)
+        NSMenu.popUpContextMenu(menu, with: event, for: self)
+    }
+    @objc private func menuOpen() { onClick?() }
+    @objc private func menuRemove() { onRemove?() }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -899,9 +923,17 @@ final class PRRowView: ClickableView {
                                        owner: self, userInfo: nil))
     }
     override func mouseEntered(with event: NSEvent) {
+        hovering = true
         layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.07).cgColor
+        age.isHidden = true
+        removeMark.isHidden = false
     }
-    override func mouseExited(with event: NSEvent) { layer?.backgroundColor = nil }
+    override func mouseExited(with event: NSEvent) {
+        hovering = false
+        layer?.backgroundColor = nil
+        age.isHidden = false
+        removeMark.isHidden = true
+    }
 }
 
 /// The bottom of the PRs tab: when the list was updated (or what went wrong), and Refresh.
@@ -1901,6 +1933,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var prCheckedAt = 0.0                 // when the last fetch finished, good or not
     private var prGeneration = 0                  // results of fetches started before a settings change are dropped
     private var prSignature = ""
+    /// PRs removed from the list ("repo#id"). Forgotten once they're closed (see pruneRemoved).
+    private var prRemoved = Set(UserDefaults.standard.stringArray(forKey: "prRemoved") ?? [])
+    private var restorePRsItem: NSMenuItem!
+    private var reviewList: [PullRequest]? { prSnapshot.map { withoutRemoved($0.toReview, prRemoved) } }
+    private var mineList: [PullRequest]? { prSnapshot.map { withoutRemoved($0.mine, prRemoved) } }
     private var tabSignature = ""
     private let prFetcher = PRFetcher(transport: urlSessionTransport)
     private var statusItem: NSStatusItem!
@@ -2044,6 +2081,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         restoreItem = NSMenuItem(title: "Show Removed Tasks", action: #selector(restoreRemoved),
                                  keyEquivalent: "")
         restoreItem.target = self
+        restorePRsItem = NSMenuItem(title: "Show Removed PRs", action: #selector(restoreRemovedPRs), keyEquivalent: "")
+        restorePRsItem.target = self
         connectItem = NSMenuItem(title: "Connect to Claude Code", action: #selector(toggleConnect),
                                  keyEquivalent: "")
         connectItem.target = self
@@ -2069,6 +2108,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(toggle)
         menu.addItem(follow)
         menu.addItem(restoreItem)
+        menu.addItem(restorePRsItem)
         menu.addItem(.separator())
         menu.addItem(connectItem)
         menu.addItem(blockingItem)
@@ -2089,6 +2129,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         connectItem.title = Setup.hooksConnected ? "Disconnect from Claude Code" : "Connect to Claude Code"
         bitbucketItem.title = bbAccount == nil ? "Connect Bitbucket…" : "Bitbucket Settings…"
         disconnectBitbucketItem.isHidden = bbAccount == nil
+        restorePRsItem.isHidden = bbAccount == nil
+        restorePRsItem.title = prRemoved.isEmpty ? "Show Removed PRs" : "Show Removed PRs (\(prRemoved.count))"
+        restorePRsItem.isEnabled = !prRemoved.isEmpty
         loginItem.state = Setup.opensAtLogin ? .on : .off
         blockingItem.state = Setup.blocking ? .on : .off
     }
@@ -2178,6 +2221,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.prFetching = false
                 self.prCheckedAt = snapshot.fetchedAt
                 if snapshot.error == nil { self.prSnapshot = snapshot }
+                let pruned = pruneRemoved(self.prRemoved, after: snapshot)
+                if pruned != self.prRemoved { self.prRemoved = pruned; self.savePRRemoved() }
                 self.prLastError = snapshot.error
                 self.prFailedRepos = snapshot.failedRepos
             }
@@ -2407,6 +2452,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         bbTokenError = nil
         bbTokenLoading = false
         bbTokenGeneration += 1   // drop a Keychain read still under way
+        prRemoved.removeAll()
+        savePRRemoved()
         bitbucketDidChange()   // Task 4 also switches the panel to the Claude tab
     }
 
@@ -2549,8 +2596,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func updateTabBar(claudeCount: Int) -> Bool {
         guard bbAccount != nil else { return false }
-        let review = prCredentialError ? nil : prSnapshot?.toReview.count
-        let mine = prCredentialError ? nil : prSnapshot?.mine.count
+        let review = prCredentialError ? nil : reviewList?.count
+        let mine = prCredentialError ? nil : mineList?.count
         let sig = "\(claudeCount)|\(String(describing: review))|\(String(describing: mine))|\(prTab)"
         guard sig != tabSignature else { return false }
         tabSignature = sig
@@ -2570,9 +2617,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let footer = prFooterText(shown, lastGood: prSnapshot?.fetchedAt, now: now)
         let action = prLastError == .keychain ? "Try Again" : (prFetching ? "Refreshing…" : "Refresh")
         let hideLists = prCredentialError
-        let list = prFilter == "mine" ? (prSnapshot?.mine ?? []) : (prSnapshot?.toReview ?? [])
+        let list = prFilter == "mine" ? (mineList ?? []) : (reviewList ?? [])
         let sig = "\(collapsed)|\(prFilter)|\(footer)|\(action)|\(hideLists)|\(prSnapshot == nil)|\(prLastError == nil)|"
-            + "\(prSnapshot?.toReview.count ?? 0)|\(prSnapshot?.mine.count ?? 0)\n"
+            + "\(reviewList?.count ?? 0)|\(mineList?.count ?? 0)\n"
             + list.prefix(maxRows).map {
                 "\($0.repo)#\($0.id)|\($0.title)|\($0.author)|\($0.approvals)|\($0.changesRequested)|\(ageText($0.updated))"
             }.joined(separator: "\n")
@@ -2580,7 +2627,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         prSignature = sig
 
         prFooter.update(text: footer, action: action)
-        prFilterBar.update(filter: prFilter, review: prSnapshot?.toReview.count, mine: prSnapshot?.mine.count)
+        prFilterBar.update(filter: prFilter, review: reviewList?.count, mine: mineList?.count)
         applyVisibility()
         prRowsStack.arrangedSubviews.forEach { prRowsStack.removeArrangedSubview($0); $0.removeFromSuperview() }
         if hideLists { return true }
@@ -2599,6 +2646,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 guard let url = URL(string: pr.url), url.scheme == "https" else { return }
                 NSWorkspace.shared.open(url)
             }
+            row.onRemove = { [weak self] in self?.removePR(pr) }
             add(row, to: prRowsStack)
         }
         if list.count > maxRows { add(note("\(list.count - maxRows) more not shown"), to: prRowsStack) }
@@ -2678,6 +2726,26 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if changed { saveRemoved() }
         return visible
+    }
+
+    private func removePR(_ pr: PullRequest) {
+        prRemoved.insert(prKey(pr))
+        savePRRemoved()
+        prSignature = ""
+        tabSignature = ""
+        refresh()
+    }
+
+    private func savePRRemoved() {
+        UserDefaults.standard.set(Array(prRemoved).sorted(), forKey: "prRemoved")
+        prSignature = ""
+        tabSignature = ""
+    }
+
+    @objc private func restoreRemovedPRs() {
+        prRemoved.removeAll()
+        savePRRemoved()
+        refresh()
     }
 
     private func saveRemoved() {

@@ -96,7 +96,7 @@ The panel can also list your Bitbucket Cloud pull requests. It's off until you t
 2. Create an API token at https://id.atlassian.com/manage-profile/security/api-tokens with the scopes `read:user:bitbucket`, `read:workspace:bitbucket`, `read:repository:bitbucket` and `read:pullrequest:bitbucket`. After signing in you pick the workspace and repos from lists.
 3. Enter your Atlassian email, the token and your workspace, then pick the repositories to watch.
 
-A **Claude | PRs** switch appears at the top with counts: orange for PRs waiting for your approval, grey for your own open PRs. **To review** shows PRs waiting on you in the picked repositories; **Mine** shows your open PRs across the whole workspace. Drafts are left out. Click a PR to open it in your browser. The list refreshes every 5 minutes, or use **Refresh**. The menu bar count still counts only Claude tasks.
+A **Claude | PRs** switch appears at the top with counts: orange for PRs waiting for your approval, grey for your own open PRs. **To review** shows PRs waiting on you in the picked repositories; **Mine** shows your open PRs across the whole workspace. Drafts are left out. Click a PR to open it in your browser. To hide one you don't care about, hover and click **✕** (or right-click → **Remove from List**); **Show Removed PRs** in the menu brings them back. The list refreshes every 5 minutes, or use **Refresh**. The menu bar count still counts only Claude tasks.
 
 The token is stored in the macOS Keychain. Because the app is not signed with a Developer ID, macOS asks for Keychain access once after each app update; choose **Always Allow**. **Bitbucket Settings…** edits the connection and **Disconnect Bitbucket** removes it.
 

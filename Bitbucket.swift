@@ -443,3 +443,21 @@ func listRepos(workspace: String, email: String, token: String, transport: @esca
                done: @escaping (Result<[BitbucketChoice], PRFetchError>) -> Void) {
     listChoices(reposURL(workspace: workspace), email: email, token: token, transport: transport, done: done)
 }
+
+// MARK: - Removed PRs
+
+/// Identifies a PR across both lists: "repo#id".
+func prKey(_ pr: PullRequest) -> String { "\(pr.repo)#\(pr.id)" }
+
+/// The list without the PRs the user removed.
+func withoutRemoved(_ prs: [PullRequest], _ removed: Set<String>) -> [PullRequest] {
+    removed.isEmpty ? prs : prs.filter { !removed.contains(prKey($0)) }
+}
+
+/// Forgets removed PRs that are in neither list any more (merged, declined, or no longer mine to review),
+/// but only after a complete fetch: an error or an unreachable repo could hide a PR that is still open.
+func pruneRemoved(_ removed: Set<String>, after s: PRSnapshot) -> Set<String> {
+    guard s.error == nil, s.failedRepos.isEmpty else { return removed }
+    let open = Set((s.toReview + s.mine).map(prKey))
+    return removed.intersection(open)
+}
