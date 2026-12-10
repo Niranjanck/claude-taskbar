@@ -606,6 +606,281 @@ final class HeaderView: ClickableView {
     }
 }
 
+// MARK: - Bitbucket PR views
+
+/// A clickable rounded label with optional extra views (counts, badges) after the text.
+final class PillView: ClickableView {
+    let label: NSTextField
+    var fill: NSColor? { didSet { layer?.backgroundColor = fill?.cgColor } }
+
+    init(_ text: String, size: CGFloat = 11.5, extras: [NSView] = [], padX: CGFloat = 8, padY: CGFloat = 3,
+         radius: CGFloat = 6) {
+        label = makeLabel(text, size: size, weight: .medium, color: .secondaryLabelColor)
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        wantsLayer = true
+        layer?.cornerRadius = radius
+        label.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let row = NSStackView(views: [label] + extras)
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 4
+        row.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
+        let hug = widthAnchor.constraint(equalTo: row.widthAnchor, constant: 2 * padX)
+        hug.priority = .init(249)
+        NSLayoutConstraint.activate([
+            row.centerXAnchor.constraint(equalTo: centerXAnchor),
+            row.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: padX),
+            row.topAnchor.constraint(equalTo: topAnchor, constant: padY),
+            row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -padY),
+            hug,
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick?() }
+    }
+}
+
+/// A small rounded count. `nil` hides it.
+final class BadgeView: NSView {
+    private let label: NSTextField
+
+    init(fill: NSColor, text: NSColor) {
+        label = makeLabel("", size: 10, weight: .semibold, color: text)
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        wantsLayer = true
+        layer?.cornerRadius = 7
+        layer?.backgroundColor = fill.cgColor
+        label.alignment = .center
+        label.setContentCompressionResistancePriority(.required, for: .horizontal)
+        addSubview(label)
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 14),
+            widthAnchor.constraint(greaterThanOrEqualToConstant: 14),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+        ])
+        isHidden = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func set(_ n: Int?) {
+        isHidden = n == nil
+        label.stringValue = n.map { "\($0)" } ?? ""
+    }
+}
+
+/// The Claude | PRs switch under the header. Only shown when Bitbucket is connected.
+final class TabBarView: NSView {
+    var onSelect: ((Bool) -> Void)?
+    private let claudeCount = makeLabel("", size: 11, color: .tertiaryLabelColor)
+    private let reviewBadge = BadgeView(fill: .systemOrange, text: .black)
+    private let mineBadge = BadgeView(fill: .systemGray, text: .white)
+    private let claude: PillView
+    private let prs: PillView
+    private let selectedFill = NSColor.labelColor.withAlphaComponent(0.13)
+
+    override init(frame: NSRect) {
+        claudeCount.setContentCompressionResistancePriority(.required, for: .horizontal)
+        claude = PillView("Claude", extras: [claudeCount], padY: 4)
+        prs = PillView("PRs", extras: [reviewBadge, mineBadge], padY: 4)
+        super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+        let track = NSView()
+        track.wantsLayer = true
+        track.layer?.cornerRadius = 8
+        track.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.06).cgColor
+        track.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(track)
+        for v in [claude, prs] { track.addSubview(v) }
+        NSLayoutConstraint.activate([
+            track.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            track.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            track.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            track.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
+            claude.leadingAnchor.constraint(equalTo: track.leadingAnchor, constant: 2),
+            claude.topAnchor.constraint(equalTo: track.topAnchor, constant: 2),
+            claude.bottomAnchor.constraint(equalTo: track.bottomAnchor, constant: -2),
+            prs.leadingAnchor.constraint(equalTo: claude.trailingAnchor, constant: 2),
+            prs.trailingAnchor.constraint(equalTo: track.trailingAnchor, constant: -2),
+            prs.topAnchor.constraint(equalTo: claude.topAnchor),
+            prs.bottomAnchor.constraint(equalTo: claude.bottomAnchor),
+            prs.widthAnchor.constraint(equalTo: claude.widthAnchor),
+        ])
+        claude.onClick = { [weak self] in self?.onSelect?(false) }
+        prs.onClick = { [weak self] in self?.onSelect?(true) }
+        claude.toolTip = "Claude tasks"
+        prs.toolTip = "Bitbucket pull requests: waiting for your review (orange) and your own open PRs (grey)"
+        isHidden = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// `nil` counts hide the badges (no data yet, or the login failed).
+    func update(claudeCount n: Int, review: Int?, mine: Int?, prTab: Bool) {
+        claudeCount.stringValue = n > 0 ? "\(n)" : ""
+        claudeCount.isHidden = n == 0
+        reviewBadge.set(review)
+        mineBadge.set(mine)
+        claude.fill = prTab ? nil : selectedFill
+        prs.fill = prTab ? selectedFill : nil
+        claude.label.textColor = prTab ? .secondaryLabelColor : .labelColor
+        prs.label.textColor = prTab ? .labelColor : .secondaryLabelColor
+    }
+}
+
+/// The To review / Mine filter inside the PRs tab. The selected pill is filled orange.
+final class PRFilterView: NSView {
+    var onSelect: ((String) -> Void)?
+    private let review = PillView("To review", size: 11, padX: 9, radius: 10)
+    private let mine = PillView("Mine", size: 11, padX: 9, radius: 10)
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+        for v in [review, mine] { addSubview(v) }
+        NSLayoutConstraint.activate([
+            review.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            review.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            review.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+            mine.leadingAnchor.constraint(equalTo: review.trailingAnchor, constant: 6),
+            mine.topAnchor.constraint(equalTo: review.topAnchor),
+            mine.bottomAnchor.constraint(equalTo: review.bottomAnchor),
+            mine.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -12),
+        ])
+        review.onClick = { [weak self] in self?.onSelect?("review") }
+        mine.onClick = { [weak self] in self?.onSelect?("mine") }
+        isHidden = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func update(filter: String, review r: Int, mine m: Int) {
+        review.label.stringValue = "To review \(r)"
+        mine.label.stringValue = "Mine \(m)"
+        for (pill, on) in [(review, filter != "mine"), (mine, filter == "mine")] {
+            pill.fill = on ? .systemOrange : NSColor.labelColor.withAlphaComponent(0.08)
+            pill.label.textColor = on ? .black : .secondaryLabelColor
+        }
+    }
+}
+
+/// One pull request: title, then repo and author (to review) or review state (mine), age on the right.
+final class PRRowView: ClickableView {
+    init(pr: PullRequest, list: String) {
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        wantsLayer = true
+        toolTip = pr.title
+
+        let dot = NSView()
+        dot.wantsLayer = true
+        dot.layer?.cornerRadius = 4
+        let color: NSColor = list == "mine" ? (pr.changesRequested ? .systemRed : .systemBlue) : .systemOrange
+        dot.layer?.backgroundColor = color.cgColor
+        dot.translatesAutoresizingMaskIntoConstraints = false
+
+        let title = makeLabel(pr.title.isEmpty ? "Pull request #\(pr.id)" : pr.title, size: 13, weight: .semibold)
+        let age = makeLabel(ageText(pr.updated), size: 11, color: .tertiaryLabelColor)
+        age.setContentCompressionResistancePriority(.required, for: .horizontal)
+        age.setContentHuggingPriority(.required, for: .horizontal)
+
+        var second = pr.repo
+        var secondColor = NSColor.tertiaryLabelColor
+        if list != "mine" {
+            if !pr.author.isEmpty { second += " · \(pr.author)" }
+        } else if pr.changesRequested {
+            second += " · changes requested"
+            secondColor = .systemRed
+        } else if pr.approvals > 0 {
+            second += " · ✓ \(pr.approvals) approved"
+        }
+        let detail = makeLabel(second, size: 11, color: secondColor)
+
+        for v in [dot, title, detail, age] { addSubview(v) }
+        NSLayoutConstraint.activate([
+            dot.widthAnchor.constraint(equalToConstant: 8),
+            dot.heightAnchor.constraint(equalToConstant: 8),
+            dot.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            dot.centerYAnchor.constraint(equalTo: title.centerYAnchor),
+            title.leadingAnchor.constraint(equalTo: dot.trailingAnchor, constant: 9),
+            title.topAnchor.constraint(equalTo: topAnchor, constant: 8),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: age.leadingAnchor, constant: -8),
+            detail.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            detail.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 3),
+            detail.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -12),
+            detail.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+            age.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            age.firstBaselineAnchor.constraint(equalTo: title.firstBaselineAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick?() }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds,
+                                       options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                       owner: self, userInfo: nil))
+    }
+    override func mouseEntered(with event: NSEvent) {
+        layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.07).cgColor
+    }
+    override func mouseExited(with event: NSEvent) { layer?.backgroundColor = nil }
+}
+
+/// The bottom of the PRs tab: when the list was updated (or what went wrong), and Refresh.
+final class PRFooterView: NSView {
+    var onAction: (() -> Void)?
+    private let text = makeLabel("", size: 11, color: .secondaryLabelColor)
+    private let action = PillView("Refresh", size: 11, padX: 4, padY: 1, radius: 4)
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+        action.label.textColor = .controlAccentColor
+        action.onClick = { [weak self] in self?.onAction?() }
+        let rule = NSBox()
+        rule.boxType = .separator
+        rule.translatesAutoresizingMaskIntoConstraints = false
+        for v in [rule, text, action] { addSubview(v) }
+        NSLayoutConstraint.activate([
+            rule.topAnchor.constraint(equalTo: topAnchor),
+            rule.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            rule.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            action.topAnchor.constraint(equalTo: rule.bottomAnchor, constant: 5),
+            action.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            action.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
+            text.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            text.centerYAnchor.constraint(equalTo: action.centerYAnchor),
+            text.trailingAnchor.constraint(lessThanOrEqualTo: action.leadingAnchor, constant: -8),
+        ])
+        isHidden = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func update(text t: String, action a: String) {
+        text.stringValue = t
+        text.toolTip = t.isEmpty ? nil : t
+        action.label.stringValue = a
+    }
+}
+
 /// One of Claude's questions, answerable in place.
 final class QuestionCard: NSView {
     let question: Question
@@ -1355,6 +1630,9 @@ final class UsageFooter: NSView {
         return (resets > 0 && resets < Date().timeIntervalSince1970) ? (0, 0) : (used, resets)
     }
 
+    /// Makes the next update() recompute, e.g. after the PRs tab had the footer hidden.
+    func reset() { signature = "" }
+
     /// Reads usage.json; returns true when the footer's size or visibility changed.
     func update() -> Bool {
         let limits = (readJSON(usageFile)?["rate_limits"] as? [String: Any]) ?? [:]
@@ -1545,6 +1823,23 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let cardsStack = NSStackView()
     private let rowsStack = NSStackView()
     private let usageFooter = UsageFooter(frame: .zero)
+    // Bitbucket PRs tab
+    private let tabBar = TabBarView(frame: .zero)
+    private let prFilterBar = PRFilterView(frame: .zero)
+    private let prRowsStack = NSStackView()
+    private let prFooter = PRFooterView(frame: .zero)
+    private var prTab = UserDefaults.standard.bool(forKey: "prTab")
+    private var prFilter = UserDefaults.standard.string(forKey: "prFilter") == "mine" ? "mine" : "review"
+    private var prSnapshot: PRSnapshot?           // last good lists
+    private var prLastError: PRFetchError?
+    private var prFailedRepos: [String] = []
+    private var prFetching = false
+    private var prTimer: Timer?
+    private var prCheckedAt = 0.0                 // when the last fetch finished, good or not
+    private var prGeneration = 0                  // results of fetches started before a settings change are dropped
+    private var prSignature = ""
+    private var tabSignature = ""
+    private let prFetcher = PRFetcher(transport: urlSessionTransport)
     private var statusItem: NSStatusItem!
     private var collapsed = UserDefaults.standard.bool(forKey: "collapsed")
     private var timer: Timer?
@@ -1578,6 +1873,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.refresh()
         }
+        startPRTimer()
+        fetchPRs()
 
         registerHotKey()
         Setup.removeOldLaunchAgents()
@@ -1633,7 +1930,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         fx.layer?.masksToBounds = true
         p.contentView = fx
 
-        for s in [stack, cardsStack, rowsStack] {
+        for s in [stack, cardsStack, rowsStack, prRowsStack] {
             s.orientation = .vertical
             s.alignment = .leading
             s.spacing = 0
@@ -1645,11 +1942,16 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             stack.topAnchor.constraint(equalTo: fx.topAnchor, constant: 2),
             stack.widthAnchor.constraint(equalToConstant: panelWidth),
         ])
-        for v in [header, cardsStack, rowsStack, usageFooter] as [NSView] { add(v, to: stack) }
+        for v in [header, tabBar, cardsStack, rowsStack, prFilterBar, prRowsStack, usageFooter, prFooter] as [NSView] {
+            add(v, to: stack)
+        }
 
         header.onClick = { [weak self] in self?.toggleCollapsed() }
         header.onMinimize = { [weak self] in self?.hidePanel() }
-        rowsStack.isHidden = collapsed
+        tabBar.onSelect = { [weak self] prs in self?.selectTab(prs) }
+        prFilterBar.onSelect = { [weak self] f in self?.selectFilter(f) }
+        prFooter.onAction = { [weak self] in self?.prFooterAction() }
+        applyVisibility()
 
         panel = p
         // Start on the screen your mouse is on, at the corner you last left it in.
@@ -1745,8 +2047,104 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// After saving settings or disconnecting: start over with the new account, or put the panel back as it was.
     private func bitbucketDidChange() {
-        // Task 4: fetch PRs and update the panel
+        prGeneration += 1   // drop results of a fetch still running for the old settings
+        prFetching = false
+        prSnapshot = nil
+        prLastError = nil
+        prFailedRepos = []
+        prCheckedAt = 0
+        prSignature = ""
+        tabSignature = ""
+        prRowsStack.arrangedSubviews.forEach { prRowsStack.removeArrangedSubview($0); $0.removeFromSuperview() }
+        if bbAccount == nil {
+            prTab = false
+            UserDefaults.standard.set(false, forKey: "prTab")
+            usageFooter.reset()
+        }
+        startPRTimer()
+        fetchPRs()
+        applyVisibility()
+        refresh()
+        resizePanel()
+    }
+
+    private func startPRTimer() {
+        prTimer?.invalidate()
+        prTimer = nil
+        guard bbAccount != nil else { return }
+        prTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in self?.fetchPRs() }
+    }
+
+    /// Fetches both lists in the background with the token read at launch. Never touches the Keychain.
+    func fetchPRs() {
+        guard let account = bbAccount, !prFetching else { return }
+        guard let token = bbToken else {
+            prLastError = bbTokenError ?? .keychain
+            return
+        }
+        prFetching = true
+        let generation = prGeneration
+        prFetcher.fetch(account, token: token) { [weak self] snapshot in
+            DispatchQueue.main.async {
+                guard let self = self, generation == self.prGeneration else { return }
+                self.prFetching = false
+                self.prCheckedAt = snapshot.fetchedAt
+                if snapshot.error == nil { self.prSnapshot = snapshot }
+                self.prLastError = snapshot.error
+                self.prFailedRepos = snapshot.failedRepos
+            }
+        }
+    }
+
+    private var showingPRs: Bool { prTab && bbAccount != nil }
+
+    /// The login or token is unusable: hide counts and lists, the footer says why.
+    private var prCredentialError: Bool { prLastError == .auth || prLastError == .keychain }
+
+    private func applyVisibility() {
+        let prs = showingPRs
+        tabBar.isHidden = bbAccount == nil
+        rowsStack.isHidden = collapsed || prs
+        prFilterBar.isHidden = collapsed || !prs || prCredentialError
+        prRowsStack.isHidden = collapsed || !prs
+        prFooter.isHidden = !prs
+        if prs { usageFooter.isHidden = true }
+    }
+
+    private func selectTab(_ prs: Bool) {
+        guard prs != prTab else { return }
+        prTab = prs
+        UserDefaults.standard.set(prs, forKey: "prTab")
+        if prs {
+            if Date().timeIntervalSince1970 - prCheckedAt > 60 { fetchPRs() }
+        } else {
+            usageFooter.reset()
+        }
+        prSignature = ""
+        tabSignature = ""
+        applyVisibility()
+        refresh()
+        resizePanel()
+    }
+
+    private func selectFilter(_ f: String) {
+        guard f != prFilter else { return }
+        prFilter = f
+        UserDefaults.standard.set(f, forKey: "prFilter")
+        prSignature = ""
+        refresh()
+    }
+
+    private func prFooterAction() {
+        if prLastError == .keychain {
+            loadBitbucket()   // the user asked: read the Keychain again
+            prLastError = nil
+        }
+        fetchPRs()
+        prSignature = ""
+        refresh()
     }
 
     /// Waits for an asynchronous check. Safe on the main thread: URLSession calls back on its own queue.
@@ -1928,8 +2326,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let cardsChanged = updateCards(questions)
         let rowsChanged = updateRows(items)
-        let usageChanged = usageFooter.update()
-        if cardsChanged || rowsChanged || usageChanged { resizePanel() }
+        let usageChanged = showingPRs ? false : usageFooter.update()
+        let tabChanged = updateTabBar(claudeCount: active)
+        let prChanged = updatePRViews()
+        if cardsChanged || rowsChanged || usageChanged || tabChanged || prChanged { resizePanel() }
     }
 
     /// Adds new question cards and removes answered ones, keeping the rest as they are
@@ -1981,6 +2381,63 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             add(row, to: rowsStack)
         }
         if items.count > maxRows { add(note("\(items.count - maxRows) more not shown"), to: rowsStack) }
+        return true
+    }
+
+    private func updateTabBar(claudeCount: Int) -> Bool {
+        guard bbAccount != nil else { return false }
+        let review = prCredentialError ? nil : prSnapshot?.toReview.count
+        let mine = prCredentialError ? nil : prSnapshot?.mine.count
+        let sig = "\(claudeCount)|\(String(describing: review))|\(String(describing: mine))|\(prTab)"
+        guard sig != tabSignature else { return false }
+        tabSignature = sig
+        tabBar.update(claudeCount: claudeCount, review: review, mine: mine, prTab: prTab)
+        return true
+    }
+
+    /// Rebuilds the PRs tab only when something shown changed (ages included, so they tick over).
+    private func updatePRViews() -> Bool {
+        guard showingPRs else { return false }
+        let now = Date().timeIntervalSince1970
+        // prFooterText shows the latest error, with the time of the last good lists.
+        var shown = prSnapshot
+        if let e = prLastError {
+            shown = PRSnapshot(toReview: [], mine: [], failedRepos: prFailedRepos, error: e, fetchedAt: now)
+        }
+        let footer = prFooterText(shown, lastGood: prSnapshot?.fetchedAt, now: now)
+        let action = prLastError == .keychain ? "Try Again" : (prFetching ? "Refreshing…" : "Refresh")
+        let hideLists = prCredentialError
+        let list = prFilter == "mine" ? (prSnapshot?.mine ?? []) : (prSnapshot?.toReview ?? [])
+        let sig = "\(collapsed)|\(prFilter)|\(footer)|\(action)|\(hideLists)|\(prSnapshot == nil)|\(prLastError == nil)|"
+            + "\(prSnapshot?.toReview.count ?? 0)|\(prSnapshot?.mine.count ?? 0)\n"
+            + list.prefix(maxRows).map {
+                "\($0.repo)#\($0.id)|\($0.title)|\($0.author)|\($0.approvals)|\($0.changesRequested)|\(ageText($0.updated))"
+            }.joined(separator: "\n")
+        guard sig != prSignature else { return false }
+        prSignature = sig
+
+        prFooter.update(text: footer, action: action)
+        prFilterBar.update(filter: prFilter, review: prSnapshot?.toReview.count ?? 0, mine: prSnapshot?.mine.count ?? 0)
+        applyVisibility()
+        prRowsStack.arrangedSubviews.forEach { prRowsStack.removeArrangedSubview($0); $0.removeFromSuperview() }
+        if hideLists { return true }
+        guard prSnapshot != nil else {
+            if prLastError == nil { add(note("Checking Bitbucket…"), to: prRowsStack) }
+            return true
+        }
+        if list.isEmpty {
+            add(note(prFilter == "mine" ? "You have no open PRs." : "Nothing waiting for your review."), to: prRowsStack)
+        }
+        let kind = prFilter
+        for pr in list.prefix(maxRows) {
+            let row = PRRowView(pr: pr, list: kind)
+            row.onClick = {
+                guard let url = URL(string: pr.url), url.scheme == "https" else { return }
+                NSWorkspace.shared.open(url)
+            }
+            add(row, to: prRowsStack)
+        }
+        if list.count > maxRows { add(note("\(list.count - maxRows) more not shown"), to: prRowsStack) }
         return true
     }
 
@@ -2196,8 +2653,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func toggleCollapsed() {
         collapsed.toggle()
         UserDefaults.standard.set(collapsed, forKey: "collapsed")
-        rowsStack.isHidden = collapsed
+        applyVisibility()
         rowsSignature = ""
+        prSignature = ""
         refresh()
         resizePanel()
     }
