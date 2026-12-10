@@ -14,4 +14,5 @@ echo "== test_bitbucket"
 out=$(bash "$REPO/tests/test_bitbucket.sh" "$REPO" 2>&1)
 echo "$out" | grep -v "^PASS"
 echo "$out" | grep -q "SOME FAILED\|^FAIL\|Traceback\|error:" && fail=1
+echo "$out" | grep -q "^ALL PASSED" || fail=1
 [ $fail = 0 ] && echo "All tests passed." || { echo "Some tests failed."; exit 1; }

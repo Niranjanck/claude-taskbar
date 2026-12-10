@@ -45,6 +45,12 @@ enum BitbucketTests {
         // filters
         check(toReview(page.prs).map { $0.id } == [1], "to review drops drafts and ones I approved")
         check(mine(page.prs).map { $0.id } == [1], "mine drops drafts")
+        let approvedNotDraft = PullRequest(id: 5, repo: "r", title: "t", author: "a", url: "u", updated: 7, draft: false,
+                                           approvals: 1, changesRequested: false, iApproved: true)
+        let draftNotApproved = PullRequest(id: 6, repo: "r", title: "t", author: "a", url: "u", updated: 8, draft: true,
+                                           approvals: 0, changesRequested: false, iApproved: false)
+        check(toReview([approvedNotDraft, draftNotApproved]).isEmpty, "to review drops approved non-drafts and unapproved drafts")
+        check(mine([approvedNotDraft, draftNotApproved]).map { $0.id } == [5], "mine keeps approved non-draft, drops draft")
         let cr = PullRequest(id: 3, repo: "r", title: "t", author: "a", url: "u", updated: 5, draft: false,
                              approvals: 0, changesRequested: true, iApproved: false)
         let newer = PullRequest(id: 4, repo: "r", title: "t", author: "a", url: "u", updated: 9, draft: false,

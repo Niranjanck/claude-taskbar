@@ -2181,6 +2181,6 @@ enum Main {
         let controller = Controller()
         app.delegate = controller
         app.setActivationPolicy(.accessory)   // no Dock icon
-        app.run()
+        withExtendedLifetime(controller) { app.run() }   // NSApplication.delegate is weak
     }
 }
