@@ -74,4 +74,11 @@ r, _, _ = select.select([ch.stdout], [], [], 2)
 check("forged reply file is NOT delivered into the session", not r)
 ch.stdin.close(); ch.wait(3)
 
+# --- blocking mode: end-of-reply questions still never wait (the terminal reply must go through)
+json.dump({"blocking": True, "timeout_seconds": 10}, open(os.path.join(base, "config.json"), "w"))
+out, dt = hook("Stop", ask=True, timeout=15, last_assistant_message="Want me to push it?")
+check("blocking mode: end-of-reply question is view-only, no wait", cards() == [("reply-info", False)] and out == "" and dt < 2, (cards(), out, dt))
+hook("UserPromptSubmit", prompt="yes push")
+check("blocking mode: terminal reply clears the card", cards() == [])
+
 print("ALL PASS" if ok else "SOME FAILED")
