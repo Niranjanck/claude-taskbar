@@ -37,8 +37,6 @@ func parsePullRequestPage(_ data: Data, myUUID: String) -> (prs: [PullRequest], 
     var prs: [PullRequest] = []
     for v in (root["values"] as? [[String: Any]]) ?? [] {
         guard let id = v["id"] as? Int else { continue }
-        // Only open PRs: merged, declined and superseded ones are dropped even if the server returns them.
-        if let state = v["state"] as? String, state.uppercased() != "OPEN" { continue }
         let repo = (((v["destination"] as? [String: Any])?["repository"]) as? [String: Any])?["slug"] as? String ?? ""
         let author = (v["author"] as? [String: Any])?["display_name"] as? String ?? ""
         let url = (((v["links"] as? [String: Any])?["html"]) as? [String: Any])?["href"] as? String ?? ""
@@ -155,7 +153,7 @@ func basicAuth(email: String, token: String) -> String {
 }
 
 private let pullRequestFields = [
-    "next", "values.id", "values.state", "values.title", "values.draft", "values.updated_on", "values.author.display_name",
+    "next", "values.id", "values.title", "values.draft", "values.updated_on", "values.author.display_name",
     "values.destination.repository.slug", "values.links.html.href", "values.participants.approved",
     "values.participants.state", "values.participants.user.uuid",
 ].joined(separator: ",")

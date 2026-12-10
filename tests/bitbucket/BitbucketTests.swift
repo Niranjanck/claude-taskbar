@@ -235,16 +235,6 @@ func testLoginAndRepos() {
     check(net.requests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == basicAuth(email: "a@b.c", token: "t") }, "checkRepos sends Basic auth")
 }
 
-func testStates() {
-    func pr(_ id: Int, _ state: String) -> String {
-        prJSON(id: id, draft: false, myApproved: false).replacingOccurrences(of: "\"draft\":", with: "\"state\": \"\(state)\", \"draft\":")
-    }
-    let page = parsePullRequestPage(Data(pageJSON([pr(1, "OPEN"), pr(2, "MERGED"), pr(3, "DECLINED"), pr(4, "SUPERSEDED"),
-                                                  prJSON(id: 5, draft: false, myApproved: false)]).utf8), myUUID: "{me}")
-    check(page?.prs.map { $0.id } == [1, 5], "merged, declined and superseded PRs are dropped; no state field is kept")
-    check(mineURL(acct).absoluteString.contains("values.state"), "list asks for the state field")
-}
-
 func testPickers() {
     // parsing: wrapped workspaces, flat repos, missing name falls back to slug
     let ws = parseChoicePage(Data(#"{"values":[{"workspace":{"slug":"acme","name":"Acme Inc"}},{"workspace":{"slug":"solo"}}],"next":"https://api.bitbucket.org/2.0/user/workspaces?page=2"}"#.utf8))
@@ -358,7 +348,6 @@ enum BitbucketTests {
         testFooter()
         testLoginAndRepos()
         testPickers()
-        testStates()
 
         print(failed ? "SOME FAILED" : "ALL PASSED")
         exit(failed ? 1 : 0)
