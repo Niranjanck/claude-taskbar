@@ -335,27 +335,34 @@ func makeCodeBox(_ text: String, width: CGFloat, maxHeight: CGFloat) -> NSView {
 
 // MARK: - Logo
 
-/// The diamond from the logo, as a template image so macOS tints it for light and dark menu bars.
+/// The logo's window with its track of status dots, as a template image so macOS tints it
+/// for light and dark menu bars.
 func diamondGlyph(size: CGFloat = 16) -> NSImage {
-    let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
-        let side = size * 0.5
-        let path = NSBezierPath(roundedRect: NSRect(x: (size - side) / 2, y: (size - side) / 2,
-                                                    width: side, height: side),
-                                xRadius: size * 0.09, yRadius: size * 0.09)
-        var turn = AffineTransform()
-        turn.translate(x: size / 2, y: size / 2)
-        turn.rotate(byDegrees: 45)
-        turn.translate(x: -size / 2, y: -size / 2)
-        path.transform(using: turn)
+    let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
+        let u = size / 16
+        let frame = NSBezierPath(roundedRect: NSRect(x: 1.5 * u, y: 2 * u, width: 13 * u, height: 12 * u),
+                                 xRadius: 2.5 * u, yRadius: 2.5 * u)
+        frame.lineWidth = 1.4 * u
+        NSColor.black.setStroke()
+        frame.stroke()
         NSColor.black.setFill()
-        path.fill()
+        NSGraphicsContext.current?.saveGraphicsState()
+        frame.addClip()
+        NSBezierPath(rect: NSRect(x: 1.5 * u, y: 2 * u, width: 13 * u, height: 2.6 * u)).fill()   // title bar
+        NSGraphicsContext.current?.restoreGraphicsState()
+        for (i, y) in [7.6, 11.2].enumerated() {
+            let cy = CGFloat(y) * u
+            NSBezierPath(ovalIn: NSRect(x: 3.6 * u, y: cy - 1.4 * u, width: 2.8 * u, height: 2.8 * u)).fill()
+            NSBezierPath(roundedRect: NSRect(x: 7.4 * u, y: cy - 0.7 * u, width: (i == 0 ? 5.2 : 4) * u, height: 1.4 * u),
+                         xRadius: 0.7 * u, yRadius: 0.7 * u).fill()
+        }
         return true
     }
     image.isTemplate = true
     return image
 }
 
-/// The full app icon when running from Claude Taskbar.app, otherwise the diamond.
+/// The full app icon when running from Tracking Window.app, otherwise the menu bar glyph.
 func logoImage() -> NSImage {
     if Bundle.main.bundlePath.hasSuffix(".app"), let icon = NSApp.applicationIconImage {
         return icon
@@ -752,7 +759,7 @@ final class TabBarView: NSView {
 
     override init(frame: NSRect) {
         claudeCount.setContentCompressionResistancePriority(.required, for: .horizontal)
-        claude = PillView("Claude", extras: [claudeCount], padY: 4)
+        claude = PillView("Tasks", extras: [claudeCount], padY: 4)
         prs = PillView("PRs", extras: [reviewBadge, mineBadge], padY: 4)
         super.init(frame: frame)
         translatesAutoresizingMaskIntoConstraints = false
@@ -1162,8 +1169,8 @@ final class QuestionCard: NSView {
         }
         switch question.kind {
         case "choice-info": hint("Pick your answer in Claude Code.")
-        case "permission-info": hint("Answer Yes or No in Claude Code. Start sessions with claude-tb to answer here too.")
-        default: hint("Answer in Claude Code. Start sessions with claude-tb to answer here too.")
+        case "permission-info": hint("Answer Yes or No in Claude Code. Start sessions with tw to answer here too.")
+        default: hint("Answer in Claude Code. Start sessions with tw to answer here too.")
         }
         content.addArrangedSubview(buttonRow([
             button("Open Claude Code", #selector(openChat), primary: true),
@@ -1323,11 +1330,11 @@ enum Setup {
     static let nativeHostName = "com.claudetaskbar.bridge"
     static let nativeHostDirs = ["Google/Chrome", "Google/Chrome Beta", "Chromium", "BraveSoftware/Brave-Browser"]
 
-    /// Lets Chrome start native_host.py, for the Claude Taskbar extension only.
+    /// Lets Chrome start native_host.py, for the Tracking Window extension only.
     static func installNativeHost() {
         let manifest: [String: Any] = [
             "name": nativeHostName,
-            "description": "Claude Taskbar: claude.ai tab status and replies",
+            "description": "Tracking Window: claude.ai tab status and replies",
             "path": baseDir + "/native_host.py",
             "type": "stdio",
             "allowed_origins": ["chrome-extension://\(extensionID)/"],
@@ -1341,13 +1348,30 @@ enum Setup {
         }
     }
 
+    /// The app was called Claude Taskbar until 1.5.0. An old copy can no longer answer (the
+    /// peer check only accepts Tracking Window), so move it to the Trash, and keep Open at
+    /// Login pointing at this copy. Only a bundle with our id is touched.
+    static func retireOldApp() {
+        let me = Bundle.main.bundlePath
+        for path in ["/Applications/Claude Taskbar.app", NSHomeDirectory() + "/Applications/Claude Taskbar.app"]
+        where path != me && FileManager.default.fileExists(atPath: path) {
+            guard Bundle(path: path)?.bundleIdentifier == Bundle.main.bundleIdentifier else { continue }
+            NSWorkspace.shared.recycle([URL(fileURLWithPath: path)], completionHandler: nil)
+        }
+        if #available(macOS 13.0, *), SMAppService.mainApp.status == .enabled {
+            try? SMAppService.mainApp.unregister()
+            try? SMAppService.mainApp.register()
+        }
+    }
+
     static let launcherDir = baseDir + "/bin"
-    static let launcher = launcherDir + "/claude-tb"
+    static let launcher = launcherDir + "/tw"
+    static let oldLauncher = launcherDir + "/claude-tb"   // kept working for people who already use it
     static let shellProfile = NSHomeDirectory() + "/.zshrc"
     // Appended, not prepended: nothing in our folder can stand in for a system command.
-    static let pathLine = "export PATH=\"$PATH:$HOME/.claude-taskbar/bin\"  # Claude Taskbar (claude-tb)"
+    static let pathLine = "export PATH=\"$PATH:$HOME/.claude-taskbar/bin\"  # Tracking Window (tw)"
 
-    /// `claude-tb` starts Claude Code with the Claude Taskbar channel, so questions can be
+    /// `tw` (formerly `claude-tb`) starts Claude Code with the Tracking Window channel, so questions can be
     /// answered in the terminal or the panel.
     static func installLauncher() {
         let fm = FileManager.default
@@ -1359,13 +1383,15 @@ enum Setup {
         try? fm.createDirectory(atPath: launcherDir, withIntermediateDirectories: true)
         let script = """
         #!/bin/sh
-        # Claude Code with two-way sync to Claude Taskbar. Takes the same arguments as claude.
+        # Claude Code with two-way sync to Tracking Window. Takes the same arguments as claude.
         exec claude --mcp-config "$HOME/.claude-taskbar/mcp.json" \\
           --dangerously-load-development-channels server:claude-taskbar "$@"
 
         """
-        try? script.write(toFile: launcher, atomically: true, encoding: .utf8)
-        try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: launcher)
+        for path in [launcher, oldLauncher] {
+            try? script.write(toFile: path, atomically: true, encoding: .utf8)
+            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+        }
     }
 
     /// config.json "blocking": the panel takes questions through the standard PermissionRequest,
@@ -1406,20 +1432,20 @@ enum Setup {
     static func setUpTwoWaySync() {
         installLauncher()
         let text = """
-        Start Claude Code with claude-tb instead of claude. Permission prompts and Claude's questions then show in the terminal and in the panel at the same time, and you can answer in either one. The other side clears.
+        Start Claude Code with tw instead of claude. Permission prompts and Claude's questions then show in the terminal and in the panel at the same time, and you can answer in either one. The other side clears.
 
-        claude-tb takes the same arguments as claude. Claude Code shows a warning about development channels each time it starts; choose "I am using this for local development".
+        tw takes the same arguments as claude. Claude Code shows a warning about development channels each time it starts; choose "I am using this for local development".
 
         Sessions started with plain claude still appear in the panel, with questions shown read-only and an Open Claude Code button.
 
         Multiple-choice questions can only be answered in Claude Code's own picker.
         """
         if launcherOnPath {
-            alert("Two-way sync with claude-tb", text + "\n\nclaude-tb is ready. Open a new terminal window to use it.")
+            alert("Two-way sync with tw", text + "\n\ntw is ready. Open a new terminal window to use it.")
             return
         }
-        let answer = alert("Two-way sync with claude-tb",
-                           text + "\n\nAdd claude-tb to your PATH? This adds one line to ~/.zshrc.",
+        let answer = alert("Two-way sync with tw",
+                           text + "\n\nAdd tw to your PATH? This adds one line to ~/.zshrc.",
                            buttons: ["Add to PATH", "Not Now"])
         guard answer == .alertFirstButtonReturn else { return }
         var profile = (try? String(contentsOfFile: shellProfile, encoding: .utf8)) ?? ""
@@ -1427,7 +1453,7 @@ enum Setup {
         profile += pathLine + "\n"
         do {
             try profile.write(toFile: shellProfile, atomically: true, encoding: .utf8)
-            alert("claude-tb is ready", "Open a new terminal window, go to your project and run claude-tb.")
+            alert("tw is ready", "Open a new terminal window, go to your project and run tw.")
         } catch {
             alert("Couldn't update ~/.zshrc", "Add this line yourself:\n\n" + pathLine)
         }
@@ -1483,13 +1509,13 @@ enum Setup {
 
         var login: NSButton?
         if #available(macOS 13.0, *) {
-            let box = NSButton(checkboxWithTitle: "Open Claude Taskbar at login", target: nil, action: nil)
+            let box = NSButton(checkboxWithTitle: "Open Tracking Window at login", target: nil, action: nil)
             box.state = .on
             login = box
         }
         let answer = alert(
-            "Welcome to Claude Taskbar",
-            "To list your Claude Code sessions and let you answer Claude's questions here, Claude Taskbar adds hooks to ~/.claude/settings.json. Your current settings are backed up first, and you can disconnect at any time from the menu bar icon.",
+            "Welcome to Tracking Window",
+            "To list your Claude Code sessions and let you answer Claude's questions here, Tracking Window adds hooks to ~/.claude/settings.json. Your current settings are backed up first, and you can disconnect at any time from the menu bar icon.",
             buttons: ["Connect to Claude Code", "Not Now"], accessory: login)
         if login?.state == .on { setOpensAtLogin(true) }
         if answer == .alertFirstButtonReturn { connect() }
@@ -1497,8 +1523,8 @@ enum Setup {
 
     static func askForCommandLineTools() {
         let answer = alert(
-            "Claude Taskbar needs Python 3",
-            "Python 3 comes with Apple's Command Line Tools. Install them, then open Claude Taskbar again.",
+            "Tracking Window needs Python 3",
+            "Python 3 comes with Apple's Command Line Tools. Install them, then open Tracking Window again.",
             buttons: ["Install", "Cancel"])
         if answer == .alertFirstButtonReturn { run("/usr/bin/xcode-select", ["--install"]) }
     }
@@ -1512,14 +1538,14 @@ enum Setup {
             return
         }
         alert("Connected to Claude Code",
-              "Restart any Claude Code sessions that are already open.\n\nTo answer Claude's questions from the panel as well as the terminal, choose Two-Way Sync with claude-tb from the Claude Taskbar menu. To follow claude.ai chats, choose Set Up Chrome Extension.")
+              "Restart any Claude Code sessions that are already open.\n\nTo answer Claude's questions from the panel as well as the terminal, choose Two-Way Sync with tw from the Tracking Window menu. To follow claude.ai chats, choose Set Up Chrome Extension.")
     }
 
     static func disconnect() {
         let r = run(python, [resources + "/install_hooks.py", "--remove"])
         if r.status == 0 {
             alert("Disconnected from Claude Code",
-                  "Claude Code sessions you start from now on won't report to Claude Taskbar. Your other hooks and settings are unchanged.")
+                  "Claude Code sessions you start from now on won't report to Tracking Window. Your other hooks and settings are unchanged.")
         } else {
             alert("Couldn't disconnect", r.output.trimmingCharacters(in: .whitespacesAndNewlines))
         }
@@ -1540,7 +1566,7 @@ enum Setup {
         }
         installNativeHost()
         alert("Set up the Chrome extension",
-              "Chrome's extensions page and the extension's folder are now open.\n\n1. In Chrome, turn on Developer mode (top right).\n2. Click Load unpacked.\n3. Choose the chrome-extension folder shown in Finder.\n\nSet it up before version 1.2? Remove the old Claude Taskbar Bridge first (it used a local web server; this one talks to the app directly), then load the folder again.")
+              "Chrome's extensions page and the extension's folder are now open.\n\n1. In Chrome, turn on Developer mode (top right).\n2. Click Load unpacked.\n3. Choose the chrome-extension folder shown in Finder.\n\nSet it up before version 1.2? Remove the old Tracking Window Bridge first (it used a local web server; this one talks to the app directly), then load the folder again.")
     }
 }
 
@@ -1856,7 +1882,7 @@ enum SessionFocus {
         d.set(true, forKey: "askedAccessibility")
         let answer = Setup.alert(
             "Switch to the right window?",
-            "To bring forward the exact window and tab of a Claude Code session, Claude Taskbar needs Accessibility access. macOS will open System Settings: turn on Claude Taskbar under Privacy & Security > Accessibility.\n\nWithout it, clicking a task just brings its app to the front.",
+            "To bring forward the exact window and tab of a Claude Code session, Tracking Window needs Accessibility access. macOS will open System Settings: turn on Tracking Window under Privacy & Security > Accessibility.\n\nWithout it, clicking a task just brings its app to the front.",
             buttons: ["Open System Settings", "Not Now"])
         if answer == .alertFirstButtonReturn {
             let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
@@ -2026,12 +2052,14 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").filter { $0 != me }
         // Builds can differ in bundle id across versions; also match the executable name.
         others += NSWorkspace.shared.runningApplications.filter {
-            $0 != me && $0.executableURL?.lastPathComponent == "ClaudeTaskbar" && !others.contains($0)
+            $0 != me && ["TrackingWindow", "ClaudeTaskbar"].contains($0.executableURL?.lastPathComponent ?? "")
+                && !others.contains($0)
         }
         for app in others {
             app.terminate()
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if !app.isTerminated { app.forceTerminate() } }
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { Setup.retireOldApp() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -2107,7 +2135,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                 keyEquivalent: "")
         follow.target = self
         follow.state = followMouse ? .on : .off
-        let quit = NSMenuItem(title: "Quit Claude Taskbar", action: #selector(quitApp), keyEquivalent: "q")
+        let quit = NSMenuItem(title: "Quit Tracking Window", action: #selector(quitApp), keyEquivalent: "q")
         quit.target = self
         restoreItem = NSMenuItem(title: "Show Removed Tasks", action: #selector(restoreRemoved),
                                  keyEquivalent: "")
@@ -2125,7 +2153,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         disconnectBitbucketItem = NSMenuItem(title: "Disconnect Bitbucket", action: #selector(disconnectBitbucket),
                                              keyEquivalent: "")
         disconnectBitbucketItem.target = self
-        let sync = NSMenuItem(title: "Two-Way Sync with claude-tb…", action: #selector(setUpSync),
+        let sync = NSMenuItem(title: "Two-Way Sync with tw…", action: #selector(setUpSync),
                               keyEquivalent: "")
         sync.target = self
         blockingItem = NSMenuItem(title: "Answer Questions in Panel (Terminal Waits)",
@@ -2136,7 +2164,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         usageItem.target = self
         loginItem = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
         loginItem.target = self
-        let about = NSMenuItem(title: "About Claude Taskbar", action: #selector(showAbout), keyEquivalent: "")
+        let about = NSMenuItem(title: "About Tracking Window", action: #selector(showAbout), keyEquivalent: "")
         about.target = self
 
         menu.addItem(toggle)
@@ -2510,9 +2538,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let text = """
         Claude Code shares plan usage only with a terminal session's status line, so if you only use the Claude desktop app the usage bar stays empty.
 
-        With this on, Claude Taskbar checks your usage every 3 minutes: it reads Claude Code's own login from your Keychain and asks Anthropic's usage endpoint (the same numbers as /usage). The login stays on this Mac and is never saved anywhere else. The endpoint isn't documented, so it may stop working without notice.
+        With this on, Tracking Window checks your usage every 3 minutes: it reads Claude Code's own login from your Keychain and asks Anthropic's usage endpoint (the same numbers as /usage). The login stays on this Mac and is never saved anywhere else. The endpoint isn't documented, so it may stop working without notice.
 
-        The terminal login it reads expires every few hours. When it does, Claude Taskbar runs one tiny claude -p call (Haiku, at most once per 30 minutes) so Claude Code renews it; that uses a sliver of your plan. If the terminal is logged out, run claude auth login once.
+        The terminal login it reads expires every few hours. When it does, Tracking Window runs one tiny claude -p call (Haiku, at most once per 30 minutes) so Claude Code renews it; that uses a sliver of your plan. If the terminal is logged out, run claude auth login once.
         """
         guard Setup.alert("Show plan usage without a terminal?", text, buttons: ["Turn On", "Cancel"])
                 == .alertFirstButtonReturn else { return }
@@ -2606,7 +2634,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var counts: [String] = []
         if needYou > 0 { counts.append("\(needYou) need\(needYou == 1 ? "s" : "") you") }
         if running > 0 { counts.append("\(running) working") }
-        let summary = counts.isEmpty ? "Claude" : "Claude, " + counts.joined(separator: ", ")
+        let summary = counts.isEmpty ? "Tracking Window" : counts.joined(separator: ", ")
         if header.label.stringValue != summary { header.label.stringValue = summary }
         let chevron = collapsed ? "Show list" : "Hide list"
         if header.chevron.stringValue != chevron { header.chevron.stringValue = chevron }
@@ -2847,7 +2875,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 // To the Chrome extension's native host, which types it into the tab.
                 guard answers.deliver("web:\(q.tabId)", payload) else {
                     Setup.alert("Couldn't send the reply",
-                                "The Claude Taskbar extension isn't connected. Reload it in chrome://extensions, or choose Set Up Chrome Extension from the menu bar icon.")
+                                "The Tracking Window extension isn't connected. Reload it in chrome://extensions, or choose Set Up Chrome Extension from the menu bar icon.")
                     return
                 }
                 handled.insert(q.id)
@@ -3045,7 +3073,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !d.bool(forKey: "toldHowToShow") {
             d.set(true, forKey: "toldHowToShow")
             Setup.alert("Panel hidden",
-                        "To show it again, press Control-Option-C, click the Claude Taskbar icon in the menu bar, or open Claude Taskbar from Spotlight.\n\nIt also comes back by itself when Claude asks you a question.")
+                        "To show it again, press Control-Option-C, click the Tracking Window icon in the menu bar, or open Tracking Window from Spotlight.\n\nIt also comes back by itself when Claude asks you a question.")
         }
     }
 
@@ -3093,7 +3121,7 @@ enum Main {
         let editItem = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
         editItem.submenu = edit
         let main = NSMenu()
-        main.addItem(NSMenuItem(title: "Claude Taskbar", action: nil, keyEquivalent: ""))   // the first item is the app menu
+        main.addItem(NSMenuItem(title: "Tracking Window", action: nil, keyEquivalent: ""))   // the first item is the app menu
         main.addItem(editItem)
         return main
     }

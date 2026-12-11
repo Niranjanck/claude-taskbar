@@ -9,13 +9,13 @@ def check(name, cond, extra=""):
 # 1. The real panel is accepted (only when it's running from /Applications).
 try:
     s = socket.socket(socket.AF_UNIX); s.connect(os.path.expanduser("~/.claude-taskbar/panel.sock"))
-    check("installed Claude Taskbar panel passes the peer check", panel_link.is_panel(s)); s.close()
+    check("installed Tracking Window panel passes the peer check", panel_link.is_panel(s)); s.close()
 except OSError:
     print("SKIP real panel check (panel not running)")
 
 # 1b. A copy of the app outside /Applications doesn't pass: the check is the exact install path.
 check("a binary merely named like the app elsewhere is not the panel",
-      "/tmp/x/Claude Taskbar.app/Contents/MacOS/ClaudeTaskbar" not in panel_link.APP_BINARIES)
+      "/tmp/x/Tracking Window.app/Contents/MacOS/TrackingWindow" not in panel_link.APP_BINARIES)
 
 # 1c. Answers are bound to what the card showed.
 q = {"title": "proj wants to run a command", "description": "List files", "body": "ls"}

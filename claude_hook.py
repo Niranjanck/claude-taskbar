@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Claude Code hook for Claude Taskbar.
+"""Claude Code hook for Tracking Window.
 
 Two modes:
   claude_hook.py          Records the session's live state (fast, never blocks), and
@@ -11,7 +11,7 @@ Two modes:
 
 Claude Code never waits on the panel (unless config.json has "blocking": true; then it
 waits for permission prompts, multiple choice and end-of-reply questions):
-  - Sessions started with `claude-tb` are synced through channel_server.py: permission
+  - Sessions started with `tw` are synced through channel_server.py: permission
     prompts and replies can be answered in the panel or the terminal, first answer wins.
   - Other sessions get view-only cards with an "Open Claude Code" button.
 Nothing is printed except the decision JSON Claude Code reads.
@@ -120,7 +120,7 @@ def pid_alive(pid):
 def synced_pid():
     """The Claude Code pid if this session's channel is known to work, else None.
 
-    Starting with claude-tb isn't proof: an organization can block channels, and then
+    Starting with tw isn't proof: an organization can block channels, and then
     Claude Code drops channel messages silently. The channel server marks itself
     verified once Claude Code has relayed a permission prompt to it."""
     pid = claude_pid()
@@ -455,7 +455,7 @@ def ask_panel(question, timeout):
     """Show a question in the panel and wait. Returns the answer dict, or None.
 
     The answer arrives over the panel's socket, from a peer verified to be the
-    Claude Taskbar app (panel_link.py); a file dropped anywhere can't answer."""
+    Tracking Window app (panel_link.py); a file dropped anywhere can't answer."""
     qid = question["id"]
     qpath = os.path.join(QUESTIONS_DIR, qid + ".json")
     write_atomic(QUESTIONS_DIR, qid + ".json", question)
@@ -635,7 +635,7 @@ def handle_ask(data):
             update_status(data, state="running", detail="Permission denied")
             emit({"hookSpecificOutput": {"hookEventName": "PermissionRequest",
                                          "decision": {"behavior": "deny",
-                                                      "message": "The user denied this from Claude Taskbar."}}})
+                                                      "message": "The user denied this from Tracking Window."}}})
         # no answer: Claude Code shows its own prompt in the terminal
 
     elif event == "PreToolUse" and tool == "AskUserQuestion":
@@ -689,7 +689,7 @@ def handle_ask(data):
         text = str((answer or {}).get("text") or "").strip()
         if answer and answer.get("action") == "reply" and text:
             update_status(data, state="running", detail="Working on your reply")
-            emit({"decision": "block", "reason": f"The user replied (from Claude Taskbar): {text}"})
+            emit({"decision": "block", "reason": f"The user replied (from Tracking Window): {text}"})
         else:
             update_status(data, state="done", detail="Finished")
 

@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Chrome native messaging host for the Claude Taskbar extension.
+"""Chrome native messaging host for the Tracking Window extension.
 
 Replaces the old localhost web server: there's no network port. Chrome starts this
 program itself, only for the extension listed in the host manifest's
@@ -10,7 +10,7 @@ allowed_origins, and talks to it over stdin/stdout (4-byte length + JSON).
   host -> extension  {"type": "reply", "id": "tab12", "text": "..."}
 
 Tab state goes to ~/.claude-taskbar/web/<id>.json for the panel. Replies typed in
-the panel arrive only over the panel's socket, verified to be the Claude Taskbar
+the panel arrive only over the panel's socket, verified to be the Tracking Window
 app (panel_link.py), never from files.
 """
 import json

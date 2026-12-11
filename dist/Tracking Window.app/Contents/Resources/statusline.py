@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Claude Code status line for Claude Taskbar.
+"""Claude Code status line for Tracking Window.
 
 Claude Code gives plan usage (rate_limits: five_hour, seven_day, spend_limit) only to
 the status line command, on stdin. This saves those numbers for the panel's usage bar

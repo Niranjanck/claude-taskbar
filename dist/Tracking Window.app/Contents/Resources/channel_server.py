@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Claude Code channel for Claude Taskbar: two-way sync between the terminal and the panel.
+"""Claude Code channel for Tracking Window: two-way sync between the terminal and the panel.
 
-Claude Code starts this as an MCP server (stdio JSON-RPC) when you run `claude-tb`.
+Claude Code starts this as an MCP server (stdio JSON-RPC) when you run `tw`.
   - Permission prompts: Claude Code shows its own dialog AND relays the request here.
     We put a card in the panel; if you answer there, we send the verdict back.
     Claude Code applies whichever answer arrives first.
   - Replies: when Claude ends its turn with a question, the hook writes a reply card
     whose id starts with our prefix. A reply typed in the panel is delivered into the
     session as a channel message.
-  - Answers come only from the panel's socket, verified to be the Claude Taskbar app
+  - Answers come only from the panel's socket, verified to be the Tracking Window app
     (panel_link.py), never from files.
 
 Claude Code doesn't tell a channel when the terminal answered first; the hooks clear
@@ -36,7 +36,7 @@ SHELLS = {"sh", "bash", "zsh", "dash", "fish", "env", "python3", "python"}
 PROTOCOL = "2025-06-18"
 INSTRUCTIONS = (
     'Messages inside <channel source="claude-taskbar"> tags were typed by the user in the '
-    "Claude Taskbar panel, usually in answer to a question you asked at the end of your last "
+    "Tracking Window panel, usually in answer to a question you asked at the end of your last "
     "reply. Treat them exactly as if the user had typed them in this terminal."
 )
 

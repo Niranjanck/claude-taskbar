@@ -1,9 +1,9 @@
-"""Receiving answers from the Claude Taskbar panel, and only from the panel.
+"""Receiving answers from the Tracking Window panel, and only from the panel.
 
 The panel never writes answers to files. It sends them over a Unix socket,
 ~/.claude-taskbar/panel.sock, and every client checks the process on the other end:
 the kernel reports the peer's pid (LOCAL_PEERPID), and that pid's executable must be
-the installed app, /Applications/Claude Taskbar.app.
+the installed app, /Applications/Tracking Window.app.
 
 What this does and doesn't stop: it rejects a forged answer file and a stand-in
 program running from anywhere else. It is NOT a code-signature check: the build is
@@ -26,7 +26,7 @@ import time
 
 SOCKET_PATH = os.path.expanduser("~/.claude-taskbar/panel.sock")
 APP_BINARIES = {
-    "/Applications/Claude Taskbar.app/Contents/MacOS/ClaudeTaskbar",
+    "/Applications/Tracking Window.app/Contents/MacOS/TrackingWindow",
 }
 SOL_LOCAL = 0
 LOCAL_PEERPID = 0x002
@@ -47,7 +47,7 @@ def process_path(pid):
 
 
 def is_panel(sock):
-    """True if the peer of this connected Unix socket is the Claude Taskbar app."""
+    """True if the peer of this connected Unix socket is the Tracking Window app."""
     try:
         pid = struct.unpack("i", sock.getsockopt(SOL_LOCAL, LOCAL_PEERPID, 4))[0]
     except OSError:

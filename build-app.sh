@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds "Claude Taskbar.app", a shareable .dmg and an installer .pkg (for MDM) in ./dist
+# Builds "Tracking Window.app", a shareable .dmg and an installer .pkg (for MDM) in ./dist
 #
 #   bash build-app.sh
 #
@@ -17,11 +17,11 @@
 set -euo pipefail
 
 SRC="$(cd "$(dirname "$0")" && pwd)"
-VERSION="${VERSION:-1.4.3}"
+VERSION="${VERSION:-1.5.0}"
 OUT="$SRC/dist"
-APP="$OUT/Claude Taskbar.app"
-DMG="$OUT/Claude-Taskbar-$VERSION.dmg"
-PKG="$OUT/Claude-Taskbar-$VERSION.pkg"
+APP="$OUT/Tracking Window.app"
+DMG="$OUT/Tracking-Window-$VERSION.dmg"
+PKG="$OUT/Tracking-Window-$VERSION.pkg"
 
 command -v swiftc >/dev/null || { echo "Install the Xcode Command Line Tools first: xcode-select --install"; exit 1; }
 
@@ -31,7 +31,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 echo "Building for Apple silicon and Intel..."
 swiftc -O -parse-as-library -target arm64-apple-macos11 "$SRC/ClaudeTaskbar.swift" "$SRC/Bitbucket.swift" -o "$OUT/arm64"
 swiftc -O -parse-as-library -target x86_64-apple-macos11 "$SRC/ClaudeTaskbar.swift" "$SRC/Bitbucket.swift" -o "$OUT/x86_64"
-lipo -create -output "$APP/Contents/MacOS/ClaudeTaskbar" "$OUT/arm64" "$OUT/x86_64"
+lipo -create -output "$APP/Contents/MacOS/TrackingWindow" "$OUT/arm64" "$OUT/x86_64"
 rm "$OUT/arm64" "$OUT/x86_64"
 
 cp "$SRC/AppIcon.icns" "$SRC/claude_hook.py" "$SRC/install_hooks.py" "$SRC/channel_server.py" "$SRC/panel_link.py" "$SRC/native_host.py" "$SRC/statusline.py" "$SRC/usage_poller.py" "$APP/Contents/Resources/"
@@ -44,10 +44,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Claude Taskbar</string>
-  <key>CFBundleDisplayName</key><string>Claude Taskbar</string>
+  <key>CFBundleName</key><string>Tracking Window</string>
+  <key>CFBundleDisplayName</key><string>Tracking Window</string>
   <key>CFBundleIdentifier</key><string>com.claudetaskbar.app</string>
-  <key>CFBundleExecutable</key><string>ClaudeTaskbar</string>
+  <key>CFBundleExecutable</key><string>TrackingWindow</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
@@ -56,7 +56,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSUIElement</key><true/>
   <key>NSHumanReadableCopyright</key><string>Shows your Claude tasks, always on top.</string>
   <key>NSAppleEventsUsageDescription</key>
-  <string>Claude Taskbar switches to the right Terminal or iTerm2 tab, or claude.ai chat in Chrome, when you click a task.</string>
+  <string>Tracking Window switches to the right Terminal or iTerm2 tab, or claude.ai chat in Chrome, when you click a task.</string>
 </dict>
 </plist>
 PLIST
@@ -76,7 +76,7 @@ mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 cp "$SRC/INSTALL.txt" "$STAGE/Read Me First.txt"
-hdiutil create -quiet -volname "Claude Taskbar" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+hdiutil create -quiet -volname "Tracking Window" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
 rm -rf "$STAGE"
 
 if [ -n "${DEVELOPER_ID:-}" ]; then

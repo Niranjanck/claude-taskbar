@@ -1,6 +1,6 @@
 // Watches a claude.ai tab: reports whether Claude is replying, finished, or idle,
 // passes along the end of Claude's last reply, and types in replies sent from the
-// Claude Taskbar panel.
+// Tracking Window panel.
 //
 // claude.ai's markup can change. If something stops working, update the selectors:
 //   STOP_SELECTOR      the Stop button shown while a reply streams

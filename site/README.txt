@@ -1,7 +1,7 @@
-Claude Taskbar website, ready for Cloudflare Pages
+Tracking Window website, ready for Cloudflare Pages
 
 1. Copy the app's disk image into this folder:
-     cp ~/Documents/Tracker/dist/Claude-Taskbar-1.4.3.dmg .
+     cp ~/Documents/Tracker/dist/Tracking-Window-1.5.0.dmg .
    (The download buttons point to that exact file name. If you release a new
    version, update the name in index.html too.)
 

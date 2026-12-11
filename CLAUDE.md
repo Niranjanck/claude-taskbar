@@ -1,6 +1,8 @@
-# Claude Taskbar
+# Tracking Window
 
 An always-on-top macOS panel that lists every Claude Code session and claude.ai chat, and shows Claude's questions (permission prompts, multiple-choice questions, questions at the end of a reply) so they can be answered without hunting for the right terminal. Tagline: "Every Claude task, always on top." It's an independent tool, not made by or affiliated with Anthropic; keep that note in user-facing copy.
+
+**Name:** called Claude Taskbar until 1.5.0; renamed to Tracking Window (domain trackingwindow.com) because "Claude" is Anthropic's trademark. Copy may say what it works with ("for Claude Code and claude.ai"), never use Claude in the product name. Hidden IDs kept on purpose so installs carry over without migration: `~/.claude-taskbar/`, bundle id `com.claudetaskbar.app`, Keychain service `com.claudetaskbar.bitbucket`, native host `com.claudetaskbar.bridge`, the MCP server name `claude-taskbar`, UserDefaults keys, source file names. Executable is `TrackingWindow`; the launcher is `tw` (`claude-tb` still installed for existing users). On launch the app moves an old `/Applications/Claude Taskbar.app` (same bundle id) to the Trash; the .pkg postinstall deletes it.
 
 ## How it fits together
 
@@ -13,7 +15,7 @@ claude.ai tab ── extension ── native messaging ─> native_host.py ─> 
               <── reply ───────────────────────── native_host.py <══ panel.sock┘
 ```
 
-State goes through files in `~/.claude-taskbar/` (owner-only, 0700). **Answers never do**: the panel sends them only over the Unix socket `panel.sock` (0600). Clients (`panel_link.py`) accept a peer only if `LOCAL_PEERPID` + `proc_pidpath` gives exactly `/Applications/Claude Taskbar.app/Contents/MacOS/ClaudeTaskbar` (`~/Applications` was dropped in 1.4.3: any same-user program can create it), and an answer only if its `shown` hash matches the card they asked (title, description, body, choice labels, each written as `<utf-8 byte length>:<text>` and concatenated; `shownHash` in Swift must stay identical, `tests/test_hash_parity.py` checks). The channel server keeps pending requests in memory and ignores card files for verdicts. Not a code-signature check (ad-hoc build): a same-user program that overwrites the installed app, or edits the hooks/settings, can still get around it. Use a Developer ID designated-requirement check once a certificate exists.
+State goes through files in `~/.claude-taskbar/` (owner-only, 0700). **Answers never do**: the panel sends them only over the Unix socket `panel.sock` (0600). Clients (`panel_link.py`) accept a peer only if `LOCAL_PEERPID` + `proc_pidpath` gives exactly `/Applications/Tracking Window.app/Contents/MacOS/ClaudeTaskbar` (`~/Applications` was dropped in 1.5.0: any same-user program can create it), and an answer only if its `shown` hash matches the card they asked (title, description, body, choice labels, each written as `<utf-8 byte length>:<text>` and concatenated; `shownHash` in Swift must stay identical, `tests/test_hash_parity.py` checks). The channel server keeps pending requests in memory and ignores card files for verdicts. Not a code-signature check (ad-hoc build): a same-user program that overwrites the installed app, or edits the hooks/settings, can still get around it. Use a Developer ID designated-requirement check once a certificate exists.
 
 | Path | Written by | Read by |
 |---|---|---|
@@ -25,7 +27,7 @@ State goes through files in `~/.claude-taskbar/` (owner-only, 0700). **Answers n
 | `panel.alive` | panel, touched every 1 s by a timer in `.common` run-loop mode (keeps going while a dialog is open) | hooks (only wait when fresh, < 5 s) |
 | `config.json` | user, menu toggles | hooks, app |
 | `usage.json` | `statusline.py`, `usage_poller.py` | panel (`UsageFooter`) |
-| `mcp.json`, `bin/claude-tb` | app, on every launch | the `claude-tb` launcher |
+| `mcp.json`, `bin/tw` | app, on every launch | the `tw` launcher |
 
 Writes are atomic (temp file + rename). Ids are validated before use as file names.
 
@@ -41,14 +43,14 @@ Writes are atomic (temp file + rename). Ids are validated before use as file nam
 - `panel_link.py`: client side of `panel.sock` with the peer check; used by the hook, channel server and native host.
 - `native_host.py`, `chrome-extension/`: claude.ai tab status and replies over Chrome native messaging (`com.claudetaskbar.bridge`, manifest in `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/`, `allowed_origins` = the extension only). The manifest's `key` fixes the extension ID to `hdlholpbfnbghdhgbdaafdjfnnickejb`; don't change it. Only `https://claude.ai/` URLs are accepted. Replaced the localhost HTTP bridge (`web_bridge.py`, port 47823) in 1.2.0, which any local process or other account could reach.
 - `build-app.sh`: universal (arm64 + x86_64) app bundle in `dist/`, ad-hoc signed unless `DEVELOPER_ID` is set, plus a `.dmg` and a `.pkg` (non-relocatable, installs to /Applications). `VERSION`, `INSTALLER_ID`, `NOTARY_PROFILE` env vars.
-- `site/`: static landing page for Cloudflare Pages (project `claude-task-tracker`, https://claude-task-tracker.pages.dev). Styled after Claude's design (ivory, warm grays, serif headings, dark buttons). Download buttons point to `Claude-Taskbar-1.4.3.dmg` in the same folder.
-- `logo/`, `AppIcon.icns`: icon is a dark rounded square with a floating card, three status rows (blue working, orange needs you, green finished) and a white diamond pinned top-right. The menu bar glyph is that diamond as a template image.
+- `site/`: static landing page for Cloudflare Pages (project `claude-task-tracker`, https://claude-task-tracker.pages.dev). Styled after Claude's design (ivory, warm grays, serif headings, dark buttons). Download buttons point to `Tracking-Window-1.5.0.dmg` in the same folder.
+- `logo/`, `AppIcon.icns`: icon (1.5.0) is a dark rounded square with a light window floating on top of a darker one; inside, a vertical track links three status dots (blue working, orange needs you, green finished) with task bars. The menu bar glyph (`diamondGlyph`, name kept) is that window outline with two dots, as a template image. 16 and 32 pt use simplified art (one window, three big dots, thick bars), because the full drawing blurs there. Sources: `logo/draw-icon.swift` (1024 px) and `logo/draw-icon-small.swift` (16/32/64 px); `iconutil` builds `AppIcon.icns` from both. The site uses the same drawing as inline SVG and `icon-*.png` (`icon-64.png` = small art).
 
 ## How questions work (important design decisions)
 
 Claude Code runs the PermissionRequest hook *before* showing its own prompt and waits for it. The first design made the hook wait for the panel, which left the terminal unusable while a card was open. Current design: **Claude Code never waits on the panel**, and whichever side answers, the other clears.
 
-- Sessions started with `claude-tb` (two-way sync): `claude-tb` runs `claude --mcp-config ~/.claude-taskbar/mcp.json --dangerously-load-development-channels server:claude-taskbar`. Permission prompts are relayed by the channel, so both the terminal dialog and the panel card are live; Claude Code applies the first answer. Replies to end-of-turn questions typed in the panel go in through the channel.
+- Sessions started with `tw` (two-way sync): `tw` runs `claude --mcp-config ~/.claude-taskbar/mcp.json --dangerously-load-development-channels server:claude-taskbar`. Permission prompts are relayed by the channel, so both the terminal dialog and the panel card are live; Claude Code applies the first answer. Replies to end-of-turn questions typed in the panel go in through the channel.
 - Other sessions (plain `claude`, the Claude app's Code tab): view-only cards (`permission-info`, `choice-info`, `reply-info`) with an "Open Claude Code" button.
 - Live permission cards: Claude Code's `input_preview` is shortened, so the channel shows the full text from the hook's read-only card it replaces, but only if the preview is the start of that card's `input_json` (the hook's compact JSON of `tool_input`). Otherwise it shows the preview with a note that it's shortened. Text over 20,000 characters is cut with a visible note, never silently (`clip` in the hook). `tests/test_live_card.py`.
 - Multiple-choice (AskUserQuestion) is always view-only: Claude Code only accepts that answer in its picker.
@@ -80,13 +82,13 @@ Claude Code runs the PermissionRequest hook *before* showing its own prompt and 
 - `bash tests/run.sh` runs everything (temporary HOME; the peer check against the running panel needs it installed in /Applications).
 - Python: `python3 -m py_compile claude_hook.py channel_server.py install_hooks.py panel_link.py native_host.py`. Hooks can be exercised by piping hook JSON into `claude_hook.py` with `HOME` pointed at a temp folder. The channel server can be driven by writing JSON-RPC lines to its stdin.
 - Bitbucket: `bash tests/test_bitbucket.sh` compiles `Bitbucket.swift` with `tests/bitbucket/BitbucketTests.swift` and runs it (also part of `tests/run.sh`). The UI side is not unit tested.
-- Swift: `bash build-app.sh`, then `pkill -x ClaudeTaskbar; open "dist/Claude Taskbar.app"`. Not unit tested.
-- Two-way sync, manual: start `claude-tb` in a project, ask Claude to create a file; the panel and the terminal both show the prompt. Answer in one, check the other clears. Repeat answering on the other side.
-- The two-way sync and the view-only cards were tested with simulated messages but not yet in a real `claude-tb` session; verify that first.
+- Swift: `bash build-app.sh`, then `pkill -x ClaudeTaskbar; open "dist/Tracking Window.app"`. Not unit tested.
+- Two-way sync, manual: start `tw` in a project, ask Claude to create a file; the panel and the terminal both show the prompt. Answer in one, check the other clears. Repeat answering on the other side.
+- The two-way sync and the view-only cards were tested with simulated messages but not yet in a real `tw` session; verify that first.
 
 ## Open work
 
 - Verify two-way sync end to end with real Claude Code (above).
 - Repo: https://github.com/Niranjanck/claude-taskbar (public); local `main` tracks `origin/main`. The pre-GitHub local history is kept on branch `old-local`.
-- MDM: IT has the .pkg (320 KB for 1.0.0; `build-app.sh` now makes `Claude-Taskbar-1.4.3.pkg`, about 400 KB); waiting to hear whether it must be signed with a Developer ID Installer certificate.
+- MDM: IT has the .pkg (320 KB for 1.0.0; `build-app.sh` now makes `Tracking-Window-1.5.0.pkg`, about 400 KB); waiting to hear whether it must be signed with a Developer ID Installer certificate.
 - Website: update the download file name and version text when releasing a new version.

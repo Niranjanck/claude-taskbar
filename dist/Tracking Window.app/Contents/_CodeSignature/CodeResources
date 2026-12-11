@@ -6,43 +6,43 @@
 	<dict>
 		<key>Resources/AppIcon.icns</key>
 		<data>
-		ErDQpC91P5+EN4QjVx3km7vy1Bk=
+		yoyfh436qOSH/pW7hdVlsulcrU0=
 		</data>
 		<key>Resources/channel_server.py</key>
 		<data>
-		rjF93dTS5bcexXCuxOxLcxSVj6U=
+		1tK+woxErDyeyHqAag5okeGIhj8=
 		</data>
 		<key>Resources/chrome-extension/background.js</key>
 		<data>
-		BGltO032bq2bYmuX5C2/FD7Q93Q=
+		NQ3YwW9IfVKcNa9wC7jh5XAzlWE=
 		</data>
 		<key>Resources/chrome-extension/content.js</key>
 		<data>
-		GAhl7QaedWpFBk1dHbB4NXCfIU4=
+		+r45gafWee64mMnsDoVKJ92zPog=
 		</data>
 		<key>Resources/chrome-extension/manifest.json</key>
 		<data>
-		zeANzAKnHlSon/lV68ApAo4LEgg=
+		rI4ICPh31BYE4htrMfMkwtC7MVs=
 		</data>
 		<key>Resources/claude_hook.py</key>
 		<data>
-		vvfpv04iIUUwFxZFu6k9mdVqLuw=
+		lcnkOnN/UJxAbbRoPz66qWqntGM=
 		</data>
 		<key>Resources/install_hooks.py</key>
 		<data>
-		67r+0SxoTxqJQuLA1cT23KUq+e4=
+		K+Adbx0oahMMLWZ2Rb3yoBYdax4=
 		</data>
 		<key>Resources/native_host.py</key>
 		<data>
-		qU5QJUISMehIgdK/ULB1Lx4Ty1w=
+		BE1ftT21WIxCN1lczXR6VpCoVcE=
 		</data>
 		<key>Resources/panel_link.py</key>
 		<data>
-		S/ti3HoHeKM/eZJVY+lZ20Uly2A=
+		yKb66NItDFvJUrLW8+HbTxcCcCQ=
 		</data>
 		<key>Resources/statusline.py</key>
 		<data>
-		yw33DIfWSMH/ga/b2JUUtOiD9sI=
+		Mw54ftPelYWclFp8JkmvY3pO0pc=
 		</data>
 		<key>Resources/usage_poller.py</key>
 		<data>
@@ -55,70 +55,70 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			WuTZFg6+PlyeWvJg9xZ4hPiuu81HhMkP5XaJeYFj2HE=
+			qTKvC5PJAUjU7XuTFe9fisR2i7KyXJ9FkBqrzFBwSmk=
 			</data>
 		</dict>
 		<key>Resources/channel_server.py</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			fw6bOYNMT0e7qreQL4nHaWAZwqP1dzhTt42r/Ve6tTw=
+			k+zUwyD08fk6tZqVsIztPAJmtxIXrgAaY3hYN1W6X5c=
 			</data>
 		</dict>
 		<key>Resources/chrome-extension/background.js</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			7sgQ+slBZVAlcwC8jqNmap78SPf70qAgH+GrDYpeEnM=
+			WoWdvJVJCPztuSFkBikoCjDL1LCfrfjdEhEyn+fgYqk=
 			</data>
 		</dict>
 		<key>Resources/chrome-extension/content.js</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			eLOwSnagt6gDYKlIhwvZL3oGEBn6ATHfM1h4ipOT2wQ=
+			haZQetEdOlDF2LQVCAflpFboKT7gOF9mWGwytxlc2BE=
 			</data>
 		</dict>
 		<key>Resources/chrome-extension/manifest.json</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			EPd54lygOGCmXjTYFWsSo0D0VZjlBEN5ZOSPu632voY=
+			J9juvrikqstF8rpGpNwANLAk5yoWL57eu84Sd+W1wLY=
 			</data>
 		</dict>
 		<key>Resources/claude_hook.py</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			baRsScn6lQfhhmI0+8Dbe9cJv7VaeONAotmmBC1SJ/g=
+			k0pMqHUv774shDpjZu44WdS/zCyA9RUxtiPHfvX9AH8=
 			</data>
 		</dict>
 		<key>Resources/install_hooks.py</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			USfG7Iep7dYn2PaAezzzYp+hWTV0ctZf6v8KG75kFVw=
+			6VrtmAaRa57l16ONw5NXlMouNidtKyncrKfimaeaXEo=
 			</data>
 		</dict>
 		<key>Resources/native_host.py</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			R5ilv4Au2TcGbKiSc8yvzwCST98MmpN34RgvP2/5xsw=
+			nmOM2wSqboq2GIbFQo7WWwzOx6DnDGsigoRNQlissrs=
 			</data>
 		</dict>
 		<key>Resources/panel_link.py</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			/UoIgTaunNvAyejq42BJLXQoIui/hMcWCSt9TMiw4oA=
+			tqigGTQysUkiWLcE5bOC8w+gXdEQiZ2LBwrI0KySjFo=
 			</data>
 		</dict>
 		<key>Resources/statusline.py</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			21DhDk4VRqAptw0Nw8Ywy9rEU0CH48jIWewfLMsN5Xo=
+			TqNrge0+OAZkwnU61RWXJys+784Bv7rrI+2J/u5MpTs=
 			</data>
 		</dict>
 		<key>Resources/usage_poller.py</key>

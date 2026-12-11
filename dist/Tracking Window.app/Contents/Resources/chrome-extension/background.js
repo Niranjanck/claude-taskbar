@@ -1,4 +1,4 @@
-// Forwards claude.ai tab state to the Claude Taskbar app, and delivers replies typed
+// Forwards claude.ai tab state to the Tracking Window app, and delivers replies typed
 // in the panel back into the right tab.
 //
 // Uses Chrome native messaging (com.claudetaskbar.bridge): Chrome starts the app's

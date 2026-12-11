@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Add (or with --remove, take out) the Claude Taskbar hooks in ~/.claude/settings.json.
+"""Add (or with --remove, take out) the Tracking Window hooks in ~/.claude/settings.json.
 
 Keeps every other setting and hook you already have, and writes a timestamped
 backup before changing anything. Safe to run more than once: when the hooks are
@@ -107,7 +107,7 @@ def main():
         except OSError:
             pass
         raise
-    print("Removed Claude Taskbar hooks." if remove else f"Installed hooks in {SETTINGS}")
+    print("Removed Tracking Window hooks." if remove else f"Installed hooks in {SETTINGS}")
 
 
 if __name__ == "__main__":

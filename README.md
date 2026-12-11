@@ -1,4 +1,4 @@
-# Claude Taskbar
+# Tracking Window
 
 An always-on-top panel for macOS that lists your Claude work in one place and lets you answer Claude's questions without switching windows:
 
@@ -9,18 +9,18 @@ The panel stays above other windows, appears on every Space, and also shows over
 
 ## Build and share it
 
-Claude Taskbar is a regular Mac app. On a Mac with the Xcode Command Line Tools:
+Tracking Window is a regular Mac app. On a Mac with the Xcode Command Line Tools:
 
 ```bash
 bash build-app.sh
 ```
 
-This builds `dist/Claude Taskbar.app` for both Apple silicon and Intel Macs, and packs it two ways:
+This builds `dist/Tracking Window.app` for both Apple silicon and Intel Macs, and packs it two ways:
 
-- `dist/Claude-Taskbar-1.4.3.dmg`: the file you share. It contains the app, a shortcut to Applications, and a "Read Me First" for the person installing it (the same text as `INSTALL.txt`).
-- `dist/Claude-Taskbar-1.4.3.pkg`: an installer that puts the app in /Applications, for deploying through MDM. Set `INSTALLER_ID="Developer ID Installer: Your Company (TEAMID)"` to sign it.
+- `dist/Tracking-Window-1.5.0.dmg`: the file you share. It contains the app, a shortcut to Applications, and a "Read Me First" for the person installing it (the same text as `INSTALL.txt`).
+- `dist/Tracking-Window-1.5.0.pkg`: an installer that puts the app in /Applications, for deploying through MDM. Set `INSTALLER_ID="Developer ID Installer: Your Company (TEAMID)"` to sign it.
 
-To set the version number: `VERSION=1.4.3 bash build-app.sh`.
+To set the version number: `VERSION=1.5.0 bash build-app.sh`.
 
 ### Opening without a security warning
 
@@ -46,9 +46,9 @@ Python 3 is needed for the hooks. It comes with Apple's Command Line Tools, whic
 
 When Claude needs you, a card appears at the top of the panel with a soft sound. **Claude Code never waits for the panel**: the question is still in the terminal, and whichever side you answer, the other clears.
 
-### Two-way sync: start Claude Code with `claude-tb`
+### Two-way sync: start Claude Code with `tw`
 
-Choose **Two-Way Sync with claude-tb…** in the menu bar icon once (it can add `~/.claude-taskbar/bin` to your PATH). Then run `claude-tb` instead of `claude`; it takes the same arguments. It starts Claude Code with Claude Taskbar's channel (`channel_server.py`), so:
+Choose **Two-Way Sync with tw…** in the menu bar icon once (it can add `~/.claude-taskbar/bin` to your PATH). Then run `tw` instead of `claude`; it takes the same arguments. It starts Claude Code with Tracking Window's channel (`channel_server.py`), so:
 
 | Claude is asking | Panel | Terminal |
 |---|---|---|
@@ -60,7 +60,7 @@ Channels are a Claude Code research preview: Claude Code shows a warning about d
 
 ### Answer in the panel, terminal waits
 
-Without channels (or when your organization has turned them off; Claude Code then says "blocked by org policy" when `claude-tb` starts), the panel can't share a prompt with the terminal. This mode is separate from channels: it uses Claude Code's standard hooks and doesn't load or enable a channel. It is off by default. Because it lets the panel approve permission prompts, an organization that turned channels off should decide whether to allow it before rolling Claude Taskbar out; managed settings can restrict hooks. Choose **Answer Questions in Panel (Terminal Waits)** in the menu bar icon (`"blocking": true` in `config.json`): permission prompts get **Yes / No**, multiple-choice questions get their options, and a question at the end of Claude's reply gets a reply field. Claude Code waits for your answer, and the terminal can't answer while it waits (a reply typed there is held until the wait ends); **Answer in terminal** hands the question back, and so does a timeout (`timeout_seconds`, 60 seconds by default) or quitting the panel. Press Esc in the terminal to stop waiting right away.
+Without channels (or when your organization has turned them off; Claude Code then says "blocked by org policy" when `tw` starts), the panel can't share a prompt with the terminal. This mode is separate from channels: it uses Claude Code's standard hooks and doesn't load or enable a channel. It is off by default. Because it lets the panel approve permission prompts, an organization that turned channels off should decide whether to allow it before rolling Tracking Window out; managed settings can restrict hooks. Choose **Answer Questions in Panel (Terminal Waits)** in the menu bar icon (`"blocking": true` in `config.json`): permission prompts get **Yes / No**, multiple-choice questions get their options, and a question at the end of Claude's reply gets a reply field. Claude Code waits for your answer, and the terminal can't answer while it waits (a reply typed there is held until the wait ends); **Answer in terminal** hands the question back, and so does a timeout (`timeout_seconds`, 60 seconds by default) or quitting the panel. Press Esc in the terminal to stop waiting right away.
 
 ### Sessions started with plain `claude`
 
@@ -86,13 +86,13 @@ Create `~/.claude-taskbar/config.json` to change what the panel shows:
 }
 ```
 
-Set any of the first three to `false` to keep that kind of question in the terminal only. `"blocking": true` brings back the old behavior for sessions without `claude-tb`: the panel takes permission prompts, multiple-choice questions and end-of-reply questions and Claude Code waits for them (**Answer in terminal** hands it back; after `timeout_seconds` it goes back by itself).
+Set any of the first three to `false` to keep that kind of question in the terminal only. `"blocking": true` brings back the old behavior for sessions without `tw`: the panel takes permission prompts, multiple-choice questions and end-of-reply questions and Claude Code waits for them (**Answer in terminal** hands it back; after `timeout_seconds` it goes back by itself).
 
 ### Plan usage without a terminal (optional)
 
 The usage bar normally gets its numbers from a terminal session's status line, which the Claude desktop app doesn't run. If you only use the desktop app, choose **Show Plan Usage Without a Terminal** in the menu bar icon (`"desktop_usage": true` in `config.json`). It's off by default.
 
-While it's on, Claude Taskbar runs `usage_poller.py` every 3 minutes. It reads Claude Code's own login from your Keychain and asks Anthropic's usage endpoint for the same numbers `/usage` shows. It makes no model call, and the login is only held in memory, never saved or logged. Caveats:
+While it's on, Tracking Window runs `usage_poller.py` every 3 minutes. It reads Claude Code's own login from your Keychain and asks Anthropic's usage endpoint for the same numbers `/usage` shows. It makes no model call, and the login is only held in memory, never saved or logged. Caveats:
 
 - **The endpoint isn't documented**, so it may change or stop working without notice. The bar then keeps its last numbers.
 - **It uses the terminal's Claude Code login**, not the desktop app's. That login expires every few hours; when it has, the poller runs one tiny `claude -p` call (Haiku, no tools or hooks, at most once per 30 minutes) so Claude Code renews it, which uses a sliver of your plan. If the terminal is logged out altogether, run `claude auth login` once.
@@ -121,12 +121,12 @@ The token is stored in the macOS Keychain. Because the app is not signed with a 
 | Green | Claude finished its reply |
 | Grey | Idle |
 
-- **Plan usage:** the bottom of the panel shows how much of your plan's current session (5-hour) limit is used, as a bar with the reset time, plus the weekly limit underneath — the same numbers as Claude Code's `/usage`. Claude Code shares them only with a status line command, so Claude Taskbar adds one (`statusline.py`, showing the model and these percentages) if you don't already have a status line; it never replaces yours, and Disconnect removes it. The bar appears after a Claude Code session has drawn its status line, and only for plans that report usage. If you only use the Claude desktop app, see **Plan usage without a terminal** below.
+- **Plan usage:** the bottom of the panel shows how much of your plan's current session (5-hour) limit is used, as a bar with the reset time, plus the weekly limit underneath — the same numbers as Claude Code's `/usage`. Claude Code shares them only with a status line command, so Tracking Window adds one (`statusline.py`, showing the model and these percentages) if you don't already have a status line; it never replaces yours, and Disconnect removes it. The bar appears after a Claude Code session has drawn its status line, and only for plans that report usage. If you only use the Claude desktop app, see **Plan usage without a terminal** below.
 - **Subagents:** a Claude Code row shows how many subagents are working on that task (for example "· 3 subagents"); hover over the row to see what each one is doing. A task whose turn has ended stays blue while background subagents are still running.
 - **Click a Claude Code row** to bring its terminal or editor app to the front.
 - **Click a claude.ai row** to switch to that Chrome tab. macOS asks once for permission to control Chrome.
 - **Drag the header** to move the panel; **click the header** to collapse the task list. Question cards stay visible when it's collapsed.
-- **Hide the panel** with the round button at the right of the header, or press **Control-Option-C** from any app. Press it again, click the menu bar icon, or open Claude Taskbar from Spotlight to bring it back. A new question from Claude also brings it back.
+- **Hide the panel** with the round button at the right of the header, or press **Control-Option-C** from any app. Press it again, click the menu bar icon, or open Tracking Window from Spotlight to bring it back. A new question from Claude also brings it back.
 - The **menu bar icon** shows how many tasks are active, and lets you hide the panel or quit.
 
 ## Limits
