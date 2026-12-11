@@ -1,5 +1,5 @@
 Tracking Window
-Every Claude task, always on top.
+Every AI coding task, always on top.
 
 An always-on-top panel for macOS that lists your Claude Code sessions and claude.ai
 chats, and lets you answer Claude's questions (permissions, multiple choice, and
