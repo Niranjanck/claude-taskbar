@@ -10,7 +10,7 @@
 		</data>
 		<key>Resources/channel_server.py</key>
 		<data>
-		uySeXDY2buIk3nTxmerBzQJYClA=
+		rjF93dTS5bcexXCuxOxLcxSVj6U=
 		</data>
 		<key>Resources/chrome-extension/background.js</key>
 		<data>
@@ -26,7 +26,7 @@
 		</data>
 		<key>Resources/claude_hook.py</key>
 		<data>
-		Bxg+PiPHYBFUiR+MFHBdSMVmUj8=
+		jXg8AFKM8IyP0Uud8PmETdJQd+0=
 		</data>
 		<key>Resources/install_hooks.py</key>
 		<data>
@@ -38,7 +38,7 @@
 		</data>
 		<key>Resources/panel_link.py</key>
 		<data>
-		VOfA7/xs416NNnAZjFqKzQohRm0=
+		S/ti3HoHeKM/eZJVY+lZ20Uly2A=
 		</data>
 		<key>Resources/statusline.py</key>
 		<data>
@@ -46,7 +46,7 @@
 		</data>
 		<key>Resources/usage_poller.py</key>
 		<data>
-		9BRSglI48KpKJBE/Uvdk3K5PvyM=
+		c6KTskzZZ19bwloTNIoSl06usAY=
 		</data>
 	</dict>
 	<key>files2</key>
@@ -62,7 +62,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			nHx1qRJq5LPbVtvUO11Wf/Jsl2RKMJWrjhsYVJcLRHs=
+			fw6bOYNMT0e7qreQL4nHaWAZwqP1dzhTt42r/Ve6tTw=
 			</data>
 		</dict>
 		<key>Resources/chrome-extension/background.js</key>
@@ -90,7 +90,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			qjRpqZzakZC2z6mpd2IfdVu0cPcjRifyX99a16xrv2E=
+			ENiKahAx+lSQW3HWCTsqeRkK2OSNe/unvFJiTKzGecw=
 			</data>
 		</dict>
 		<key>Resources/install_hooks.py</key>
@@ -111,7 +111,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			N22zOfWCxl2rXGTOQnoxwCfLJgJtmjah+c7pzk+/3vY=
+			/UoIgTaunNvAyejq42BJLXQoIui/hMcWCSt9TMiw4oA=
 			</data>
 		</dict>
 		<key>Resources/statusline.py</key>
@@ -125,7 +125,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			V6Ow27lVIcEnUg+6Pe34i3Xajt5aUezIQQxoqjT7hiU=
+			bFvNaz7sAZQHptM0XRnvdu1BPZoOfcR/QtDeQCgPAU0=
 			</data>
 		</dict>
 	</dict>

@@ -550,7 +550,21 @@ def permission_body(tool, inp):
         body = str(inp.get("url", ""))
     else:
         body = json.dumps(inp, ensure_ascii=False)
-    return body[:MAX_BODY]
+    return clip(body)
+
+
+def clip(body):
+    """Cut very long text, and say so on the card: nothing is cut silently."""
+    if len(body) <= MAX_BODY:
+        return body
+    return body[:MAX_BODY] + f"\n\n[{len(body) - MAX_BODY:,} more characters not shown here; see the full text in the terminal]"
+
+
+def input_json(inp):
+    """The tool input as Claude Code's JSON preview spells it, so the channel can check
+    its (shortened) preview belongs to this card before showing this card's full text."""
+    text = json.dumps(inp if isinstance(inp, dict) else {}, ensure_ascii=False, separators=(",", ":"))
+    return text if len(text) <= 200_000 else ""   # huge input: the live card keeps the preview
 
 
 def last_line_is_question(text):
@@ -607,7 +621,8 @@ def handle_ask(data):
         ident = call_identity(data)
         if not blocking:
             # If this session has a working channel, it swaps this for a live Yes/No card.
-            show_card(data, "permission-info", title, body, tool=tool, description=desc, **ident)
+            show_card(data, "permission-info", title, body, tool=tool, description=desc,
+                      input_json=input_json(inp), **ident)
             return
         q = new_question(data, "permission", title, body, tool=tool, description=desc, **ident)
         answer = ask_panel(q, timeout)

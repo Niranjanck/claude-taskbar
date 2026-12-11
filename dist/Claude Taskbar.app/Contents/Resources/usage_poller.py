@@ -118,6 +118,16 @@ def token():
     return oauth.get("accessToken")
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """urllib would follow a redirect with the Authorization header still attached,
+    even to another host; the login token must only ever go to api.anthropic.com."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
 def fetch(tok):
     req = urllib.request.Request(URL, headers={
         "Authorization": f"Bearer {tok}",
@@ -126,7 +136,7 @@ def fetch(tok):
         "User-Agent": "claude-taskbar",
     })
     try:
-        with urllib.request.urlopen(req, timeout=20) as r:
+        with OPENER.open(req, timeout=20) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
         log(f"HTTP {e.code}")
