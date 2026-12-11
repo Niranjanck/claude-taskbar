@@ -11,4 +11,4 @@ Tracking Window website, ready for Cloudflare Pages
    - Or from Terminal:
        npx wrangler pages deploy . --project-name claude-taskbar
 
-Your site will be at https://claude-taskbar.pages.dev (or the name you chose).
+The site is live at https://trackingwindow.com (custom domain on the Cloudflare Pages project claude-task-tracker; also https://claude-task-tracker.pages.dev).
