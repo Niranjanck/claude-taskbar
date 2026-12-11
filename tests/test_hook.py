@@ -74,11 +74,18 @@ r, _, _ = select.select([ch.stdout], [], [], 2)
 check("forged reply file is NOT delivered into the session", not r)
 ch.stdin.close(); ch.wait(3)
 
-# --- blocking mode: end-of-reply questions still never wait (the terminal reply must go through)
+# --- blocking mode: an end-of-reply question waits for the panel with a reply field
 json.dump({"blocking": True, "timeout_seconds": 10}, open(os.path.join(base, "config.json"), "w"))
+open(os.path.join(base, "panel.alive"), "w").close()
+seen = []
+def watch():
+    end = time.time() + 3
+    while time.time() < end and not seen:
+        seen.extend(c for c in cards() if c[0] == "reply"); time.sleep(0.1)
+t = threading.Thread(target=watch); t.start()
 out, dt = hook("Stop", ask=True, timeout=15, last_assistant_message="Want me to push it?")
-check("blocking mode: end-of-reply question is view-only, no wait", cards() == [("reply-info", False)] and out == "" and dt < 2, (cards(), out, dt))
-hook("UserPromptSubmit", prompt="yes push")
-check("blocking mode: terminal reply clears the card", cards() == [])
+t.join()
+check("blocking mode: end-of-reply question gets a reply card and waits", seen and dt > 1, (seen, dt))
+check("blocking mode: no answer (panel gone) lets Claude Code finish", out == "" and cards() == [], (out, cards()))
 
 print("ALL PASS" if ok else "SOME FAILED")

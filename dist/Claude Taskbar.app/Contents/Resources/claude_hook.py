@@ -9,8 +9,8 @@ Two modes:
                           - PreToolUse(AskUserQuestion)
                           - Stop, when Claude's last line is a question
 
-Claude Code never waits on the panel (unless config.json has "blocking": true, and even
-then only for permission prompts and multiple choice, never for end-of-reply questions):
+Claude Code never waits on the panel (unless config.json has "blocking": true; then it
+waits for permission prompts, multiple choice and end-of-reply questions):
   - Sessions started with `claude-tb` are synced through channel_server.py: permission
     prompts and replies can be answered in the panel or the terminal, first answer wins.
   - Other sessions get view-only cards with an "Open Claude Code" button.
@@ -47,8 +47,8 @@ DEFAULT_CONFIG = {
     # Blocking mode: then hand the question back to the terminal. The terminal can't answer
     # while the hook waits, so keep it short.
     "timeout_seconds": 60,
-    # Old behavior: Claude Code waits for the panel's answer to permission prompts and
-    # multiple choice. Questions at the end of a reply never wait.
+    # Old behavior: Claude Code waits for the panel's answer to permission prompts, multiple
+    # choice and end-of-reply questions ("Answer in terminal" on the card hands it back).
     "blocking": False,
 }
 
@@ -679,9 +679,19 @@ def handle_ask(data):
             qid = f"ch-{pid}-r-{uuid.uuid4().hex[:10]}"
             show_card(data, "reply", title, body, id=qid, live=True, claude_pid=pid)
             return
-        # Never waits, even in blocking mode: Claude Code holds a reply typed in the terminal
-        # until this hook returns, so waiting here made terminal replies look ignored.
-        show_card(data, "reply-info", title, body)
+        if not blocking:
+            show_card(data, "reply-info", title, body)
+            return
+        # Blocking mode: reply in the panel. Claude Code holds a reply typed in the terminal
+        # until this wait ends, so the card has "Answer in terminal" to end it right away.
+        q = new_question(data, "reply", title, body)
+        answer = ask_panel(q, timeout)
+        text = str((answer or {}).get("text") or "").strip()
+        if answer and answer.get("action") == "reply" and text:
+            update_status(data, state="running", detail="Working on your reply")
+            emit({"decision": "block", "reason": f"The user replied (from Claude Taskbar): {text}"})
+        else:
+            update_status(data, state="done", detail="Finished")
 
 
 def main():

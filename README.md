@@ -17,10 +17,10 @@ bash build-app.sh
 
 This builds `dist/Claude Taskbar.app` for both Apple silicon and Intel Macs, and packs it two ways:
 
-- `dist/Claude-Taskbar-1.4.2.dmg`: the file you share. It contains the app, a shortcut to Applications, and a "Read Me First" for the person installing it (the same text as `INSTALL.txt`).
-- `dist/Claude-Taskbar-1.4.2.pkg`: an installer that puts the app in /Applications, for deploying through MDM. Set `INSTALLER_ID="Developer ID Installer: Your Company (TEAMID)"` to sign it.
+- `dist/Claude-Taskbar-1.4.3.dmg`: the file you share. It contains the app, a shortcut to Applications, and a "Read Me First" for the person installing it (the same text as `INSTALL.txt`).
+- `dist/Claude-Taskbar-1.4.3.pkg`: an installer that puts the app in /Applications, for deploying through MDM. Set `INSTALLER_ID="Developer ID Installer: Your Company (TEAMID)"` to sign it.
 
-To set the version number: `VERSION=1.4.2 bash build-app.sh`.
+To set the version number: `VERSION=1.4.3 bash build-app.sh`.
 
 ### Opening without a security warning
 
@@ -60,7 +60,7 @@ Channels are a Claude Code research preview: Claude Code shows a warning about d
 
 ### Answer in the panel, terminal waits
 
-Without channels (or when your organization has turned them off; Claude Code then says "blocked by org policy" when `claude-tb` starts), the panel can't share a prompt with the terminal. This mode is separate from channels: it uses Claude Code's standard hooks and doesn't load or enable a channel. It is off by default. Because it lets the panel approve permission prompts, an organization that turned channels off should decide whether to allow it before rolling Claude Taskbar out; managed settings can restrict hooks. Choose **Answer Questions in Panel (Terminal Waits)** in the menu bar icon (`"blocking": true` in `config.json`): permission prompts get **Yes / No** and multiple-choice questions get their options. Claude Code waits for your answer, and the terminal can't answer while it waits; **Answer in terminal** hands the question back, and so does a timeout (`timeout_seconds`, 60 seconds by default) or quitting the panel. Press Esc in the terminal to stop waiting right away. Questions at the end of a reply never wait, even in this mode: reply in the terminal (Claude Code would hold a reply typed there until the panel's wait ended).
+Without channels (or when your organization has turned them off; Claude Code then says "blocked by org policy" when `claude-tb` starts), the panel can't share a prompt with the terminal. This mode is separate from channels: it uses Claude Code's standard hooks and doesn't load or enable a channel. It is off by default. Because it lets the panel approve permission prompts, an organization that turned channels off should decide whether to allow it before rolling Claude Taskbar out; managed settings can restrict hooks. Choose **Answer Questions in Panel (Terminal Waits)** in the menu bar icon (`"blocking": true` in `config.json`): permission prompts get **Yes / No**, multiple-choice questions get their options, and a question at the end of Claude's reply gets a reply field. Claude Code waits for your answer, and the terminal can't answer while it waits (a reply typed there is held until the wait ends); **Answer in terminal** hands the question back, and so does a timeout (`timeout_seconds`, 60 seconds by default) or quitting the panel. Press Esc in the terminal to stop waiting right away.
 
 ### Sessions started with plain `claude`
 
@@ -86,7 +86,7 @@ Create `~/.claude-taskbar/config.json` to change what the panel shows:
 }
 ```
 
-Set any of the first three to `false` to keep that kind of question in the terminal only. `"blocking": true` brings back the old behavior for sessions without `claude-tb`: the panel takes permission prompts and multiple-choice questions and Claude Code waits for them (**Answer in terminal** hands it back; after `timeout_seconds` it goes back by itself).
+Set any of the first three to `false` to keep that kind of question in the terminal only. `"blocking": true` brings back the old behavior for sessions without `claude-tb`: the panel takes permission prompts, multiple-choice questions and end-of-reply questions and Claude Code waits for them (**Answer in terminal** hands it back; after `timeout_seconds` it goes back by itself).
 
 ### Plan usage without a terminal (optional)
 
