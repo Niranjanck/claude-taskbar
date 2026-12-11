@@ -24,7 +24,8 @@ for c in cards {
         parts.append((item["question"] as? String) ?? "")
         for opt in (item["options"] as? [[String: Any]]) ?? [] { parts.append((opt["label"] as? String) ?? "") }
     }
-    print(SHA256.hash(data: Data(parts.joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined())
+    let data = parts.map { "\($0.utf8.count):\($0)" }.joined()
+    print(SHA256.hash(data: Data(data.utf8)).map { String(format: "%02x", $0) }.joined())
 }
 '''
 d = tempfile.mkdtemp()
@@ -37,6 +38,10 @@ ok = swift == py
 print(("PASS " if ok else "FAIL ") + "Swift and Python card hashes match", "" if ok else (swift, py))
 # Guard against drift: the app's source must still build the hash the same way.
 app = open(os.path.join(repo, "ClaudeTaskbar.swift")).read()
-same = 'var parts = [q.title, q.summary, q.body]' in app and 'parts.joined(separator: "\\n").utf8' in app
+same = 'var parts = [q.title, q.summary, q.body]' in app and 'parts.map { "\\($0.utf8.count):\\($0)" }.joined()' in app
 print(("PASS " if same else "FAIL ") + "ClaudeTaskbar.swift still hashes title, summary, body, questions")
-print("ALL PASS" if ok and same else "SOME FAILED")
+# Moving text from one field to the next must change the hash.
+moved = panel_link.shown_hash({"title": "a\nb", "description": "", "body": ""}) != \
+    panel_link.shown_hash({"title": "a", "description": "b", "body": ""})
+print(("PASS " if moved else "FAIL ") + "text moved between fields changes the hash")
+print("ALL PASS" if ok and same and moved else "SOME FAILED")

@@ -153,4 +153,8 @@ claude.ai tab ── extension ── native messaging ─> native_host.py ─> 
               <── reply ───────────────────────── native_host.py <══ panel.sock┘
 ```
 
-Questions, sessions and tab state live in `~/.claude-taskbar/` (only your account can read it). Answers are never written to files: the panel sends them over a Unix socket, and the hook, channel and Chrome host only accept them from the app installed in `/Applications` (or `~/Applications`). Each answer also carries a hash of what the card showed, so an answer to a card whose text was changed is discarded. This stops a dropped file or a stand-in program from approving a prompt or sending a reply. It isn't a code-signature check: the app is ad-hoc signed, so a program running as you that overwrites the installed app, or simply edits the hook scripts or Claude Code's settings, could still get around it. The Chrome extension uses Chrome native messaging, so there's no network port.
+Questions, sessions and tab state live in `~/.claude-taskbar/` (only your account can read it). Answers are never written to files: the panel sends them over a Unix socket, and the hook, channel and Chrome host only accept them from the app installed in `/Applications`. Each answer also carries a hash of what the card showed, so an answer to a card whose text was changed is discarded. This stops a dropped file, or an answer meant for a different card, from approving a prompt or sending a reply. It does not protect against a program already running as you: the check looks at where the app runs from, not at its code signature (the app is ad-hoc signed), so such a program could replace the installed app (admin accounts can write to `/Applications`), take over the socket while the panel isn't running, or edit the hook scripts or Claude Code's settings. The Chrome extension uses Chrome native messaging, so there's no network port.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

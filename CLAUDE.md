@@ -13,7 +13,7 @@ claude.ai tab ── extension ── native messaging ─> native_host.py ─> 
               <── reply ───────────────────────── native_host.py <══ panel.sock┘
 ```
 
-State goes through files in `~/.claude-taskbar/` (owner-only, 0700). **Answers never do**: the panel sends them only over the Unix socket `panel.sock` (0600). Clients (`panel_link.py`) accept a peer only if `LOCAL_PEERPID` + `proc_pidpath` gives exactly `/Applications/Claude Taskbar.app/Contents/MacOS/ClaudeTaskbar` (or the `~/Applications` one), and an answer only if its `shown` hash matches the card they asked (title, description, body, choice labels; `shownHash` in Swift must stay identical, `tests/test_hash_parity.py` checks). The channel server keeps pending requests in memory and ignores card files for verdicts. Not a code-signature check (ad-hoc build): a same-user program that overwrites the installed app, or edits the hooks/settings, can still get around it. Use a Developer ID designated-requirement check once a certificate exists.
+State goes through files in `~/.claude-taskbar/` (owner-only, 0700). **Answers never do**: the panel sends them only over the Unix socket `panel.sock` (0600). Clients (`panel_link.py`) accept a peer only if `LOCAL_PEERPID` + `proc_pidpath` gives exactly `/Applications/Claude Taskbar.app/Contents/MacOS/ClaudeTaskbar` (`~/Applications` was dropped in 1.4.2: any same-user program can create it), and an answer only if its `shown` hash matches the card they asked (title, description, body, choice labels, each written as `<utf-8 byte length>:<text>` and concatenated; `shownHash` in Swift must stay identical, `tests/test_hash_parity.py` checks). The channel server keeps pending requests in memory and ignores card files for verdicts. Not a code-signature check (ad-hoc build): a same-user program that overwrites the installed app, or edits the hooks/settings, can still get around it. Use a Developer ID designated-requirement check once a certificate exists.
 
 | Path | Written by | Read by |
 |---|---|---|
@@ -22,7 +22,7 @@ State goes through files in `~/.claude-taskbar/` (owner-only, 0700). **Answers n
 | `panel.sock` | panel (Unix socket, answers only) | blocking hook, channel server, native host |
 | `web/<tab>.json` | native host | panel |
 | `channels/<claude_pid>.json` | channel server (marker: this session is synced) | hooks |
-| `panel.alive` | panel, touched every 0.5 s | hooks (only wait when fresh) |
+| `panel.alive` | panel, touched every 1 s by a timer in `.common` run-loop mode (keeps going while a dialog is open) | hooks (only wait when fresh, < 5 s) |
 | `config.json` | user, menu toggles | hooks, app |
 | `usage.json` | `statusline.py`, `usage_poller.py` | panel (`UsageFooter`) |
 | `mcp.json`, `bin/claude-tb` | app, on every launch | the `claude-tb` launcher |
@@ -50,6 +50,7 @@ Claude Code runs the PermissionRequest hook *before* showing its own prompt and 
 
 - Sessions started with `claude-tb` (two-way sync): `claude-tb` runs `claude --mcp-config ~/.claude-taskbar/mcp.json --dangerously-load-development-channels server:claude-taskbar`. Permission prompts are relayed by the channel, so both the terminal dialog and the panel card are live; Claude Code applies the first answer. Replies to end-of-turn questions typed in the panel go in through the channel.
 - Other sessions (plain `claude`, the Claude app's Code tab): view-only cards (`permission-info`, `choice-info`, `reply-info`) with an "Open Claude Code" button.
+- Live permission cards: Claude Code's `input_preview` is shortened, so the channel shows the full text from the hook's read-only card it replaces, but only if the preview is the start of that card's `input_json` (the hook's compact JSON of `tool_input`). Otherwise it shows the preview with a note that it's shortened. Text over 20,000 characters is cut with a visible note, never silently (`clip` in the hook). `tests/test_live_card.py`.
 - Multiple-choice (AskUserQuestion) is always view-only: Claude Code only accepts that answer in its picker.
 - Clearing cards answered in Claude Code (`clear_questions` in the hook): PostToolUse with the same tool name (allowed), UserPromptSubmit / Stop / SessionEnd (anything pending), Notification containing "waiting for your input" (a denied permission). Claude Code doesn't tell a channel when the terminal answered first, so the hooks do it.
 - Non-blocking cards carry `claude_pid` instead of `hook_pid`; the panel removes cards whose process is gone.

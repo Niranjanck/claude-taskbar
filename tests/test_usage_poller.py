@@ -26,4 +26,21 @@ check("fresh status line numbers are left alone", up.statusline_is_fresh({"updat
 check("its own numbers are not 'fresh status line'", not up.statusline_is_fresh({"updated": now - 10, "source": "usage_poller"}))
 check("old status line numbers get replaced", not up.statusline_is_fresh({"updated": now - 3600}))
 check("an expired token is spotted", up.expired({"expiresAt": (now - 5) * 1000}) and not up.expired({"expiresAt": (now + 3600) * 1000}))
+# A redirect must not carry the login token anywhere: fetch refuses to follow it.
+import http.server, threading
+hits = []
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/usage":
+            self.send_response(302); self.send_header("Location", "/elsewhere"); self.end_headers()
+        else:
+            hits.append(self.headers.get("Authorization")); self.send_response(200); self.end_headers()
+            self.wfile.write(b"{}")
+    def log_message(self, *a): pass
+srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+up.URL = f"http://127.0.0.1:{srv.server_port}/usage"
+got = up.fetch("secret-token")
+srv.shutdown()
+check("a redirect is not followed with the token", got is None and hits == [], hits)
 print("ALL PASS" if ok else "SOME FAILED")

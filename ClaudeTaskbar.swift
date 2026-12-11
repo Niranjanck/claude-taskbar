@@ -66,6 +66,7 @@ struct Question {
     var live = false        // synced through the channel: the terminal can answer too
     var claudePid = 0
     var summary = ""        // permission: the line Claude Code shows above the command
+    var path = ""           // the card's file, for Dismiss
 }
 
 func readJSON(_ path: String) -> [String: Any]? {
@@ -134,6 +135,7 @@ func loadCodeQuestions() -> [Question] {
         q.live = (obj["live"] as? Bool) ?? false
         q.claudePid = (obj["claude_pid"] as? NSNumber)?.intValue ?? 0
         q.summary = str("description")
+        q.path = path
         found.append(((obj["created"] as? NSNumber)?.doubleValue ?? 0, q))
     }
     return found.sorted { $0.0 < $1.0 }.map { $0.1 }
@@ -1342,7 +1344,8 @@ enum Setup {
     static let launcherDir = baseDir + "/bin"
     static let launcher = launcherDir + "/claude-tb"
     static let shellProfile = NSHomeDirectory() + "/.zshrc"
-    static let pathLine = "export PATH=\"$HOME/.claude-taskbar/bin:$PATH\"  # Claude Taskbar (claude-tb)"
+    // Appended, not prepended: nothing in our folder can stand in for a system command.
+    static let pathLine = "export PATH=\"$PATH:$HOME/.claude-taskbar/bin\"  # Claude Taskbar (claude-tb)"
 
     /// `claude-tb` starts Claude Code with the Claude Taskbar channel, so questions can be
     /// answered in the terminal or the panel.
@@ -1961,6 +1964,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private var collapsed = UserDefaults.standard.bool(forKey: "collapsed")
     private var timer: Timer?
+    private var aliveTimer: Timer?    // panel.alive heartbeat, also runs during dialogs
 
     private var cards: [String: QuestionCard] = [:]
     private var cardOrder: [String] = []
@@ -1991,6 +1995,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.refresh()
         }
+        // The refresh timer pauses while a dialog (NSAlert) is open; the heartbeat must not,
+        // or blocking hooks would think the panel quit after 5 s and stop waiting for it.
+        let heartbeat = Timer(timeInterval: 1, repeats: true) { _ in
+            FileManager.default.createFile(atPath: aliveFile, contents: nil)
+        }
+        RunLoop.main.add(heartbeat, forMode: .common)
+        aliveTimer = heartbeat
         startPRTimer()
 
         registerHotKey()
@@ -2024,6 +2035,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        aliveTimer?.invalidate()
         try? FileManager.default.removeItem(atPath: aliveFile)   // hooks stop waiting on us
         answers.stop()
     }
@@ -2853,7 +2865,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case "dismiss":
                 // Only hides the card; the question stays open in Claude Code.
                 handled.insert(q.id)
-                if !q.live { try? FileManager.default.removeItem(atPath: "\(questionsDir)/\(q.id).json") }
+                if !q.live && !q.path.isEmpty { try? FileManager.default.removeItem(atPath: q.path) }
             default:
                 var ans = payload
                 ans["action"] = action
@@ -2878,7 +2890,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             parts.append((item["question"] as? String) ?? "")
             for opt in (item["options"] as? [[String: Any]]) ?? [] { parts.append((opt["label"] as? String) ?? "") }
         }
-        return SHA256.hash(data: Data(parts.joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined()
+        // Each field carries its length, so text can't move from one field to the next
+        // and keep the same hash. Must match panel_link.py's shown_hash.
+        let data = parts.map { "\($0.utf8.count):\($0)" }.joined()
+        return SHA256.hash(data: Data(data.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
     /// Cards from the channel know the Claude Code process, not the session id.

@@ -3,7 +3,7 @@
 The panel never writes answers to files. It sends them over a Unix socket,
 ~/.claude-taskbar/panel.sock, and every client checks the process on the other end:
 the kernel reports the peer's pid (LOCAL_PEERPID), and that pid's executable must be
-the installed app, /Applications/Claude Taskbar.app (or ~/Applications).
+the installed app, /Applications/Claude Taskbar.app.
 
 What this does and doesn't stop: it rejects a forged answer file and a stand-in
 program running from anywhere else. It is NOT a code-signature check: the build is
@@ -27,7 +27,6 @@ import time
 SOCKET_PATH = os.path.expanduser("~/.claude-taskbar/panel.sock")
 APP_BINARIES = {
     "/Applications/Claude Taskbar.app/Contents/MacOS/ClaudeTaskbar",
-    os.path.expanduser("~/Applications/Claude Taskbar.app/Contents/MacOS/ClaudeTaskbar"),
 }
 SOL_LOCAL = 0
 LOCAL_PEERPID = 0x002
@@ -67,7 +66,10 @@ def shown_hash(question):
             for opt in q.get("options") or []:
                 if isinstance(opt, dict):
                     parts.append(str(opt.get("label") or ""))
-    return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
+    # Each field carries its length, so text can't move from one field to the next
+    # and keep the same hash.
+    data = "".join(f"{len(p.encode('utf-8'))}:{p}" for p in parts)
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
 def answer_matches(question, answer):

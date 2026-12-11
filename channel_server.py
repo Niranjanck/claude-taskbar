@@ -128,24 +128,40 @@ def mark_verified():
         write_atomic(CHANNELS_DIR, f"{CLAUDE_PID}.json", marker)
 
 
-def replace_info_card(tool):
-    """The hook already showed this prompt read-only; the live card takes its place."""
+def preview_matches(preview, full):
+    """True if Claude Code's preview is the start of this card's tool input (the hook's
+    compact JSON), so the card's full text is the call being approved. Claude Code may
+    end a shortened preview with an ellipsis."""
+    head = preview.strip()
+    for tail in ("…", "..."):
+        if head.endswith(tail):
+            head = head[:-len(tail)].rstrip()
+    return bool(head) and isinstance(full, str) and full.startswith(head)
+
+
+def replace_info_card(tool, preview):
+    """The hook already showed this prompt read-only; the live card takes its place.
+    Prefers the oldest card whose tool input the preview matches; returns (card, matched)."""
     try:
         names = os.listdir(QUESTIONS_DIR)
     except OSError:
-        return {}
-    oldest = None
+        return {}, False
+    candidates = []
     for name in names:
         q = read_json(os.path.join(QUESTIONS_DIR, name))
         if (isinstance(q, dict) and q.get("kind") == "permission-info" and q.get("tool") == tool
                 and q.get("claude_pid") == CLAUDE_PID):
-            if oldest is None or float(q.get("created") or 0) < oldest[0]:
-                oldest = (float(q.get("created") or 0), name)
-    if not oldest:
-        return {}
-    card = read_json(os.path.join(QUESTIONS_DIR, oldest[1])) or {}
-    remove(os.path.join(QUESTIONS_DIR, oldest[1]))
-    return card
+            matched = preview_matches(preview, q.get("input_json"))
+            candidates.append((not matched, float(q.get("created") or 0), name, q, matched))
+    if not candidates:
+        return {}, False
+    _, _, name, card, matched = min(candidates, key=lambda c: c[:3])
+    remove(os.path.join(QUESTIONS_DIR, name))
+    return card, matched
+
+
+SHORT_NOTE = ("\n\n[Claude Code sent only the start of this. Check the full text "
+              "in the terminal before allowing.]")
 
 
 PENDING = {}   # question id -> the card as this server wrote it (files are display only)
@@ -161,17 +177,27 @@ def on_permission_request(params):
     if tool == "AskUserQuestion" or not panel_alive():
         return
     desc = " ".join(str(params.get("description") or "").split())[:300]
-    body = str(params.get("input_preview") or "").strip()
+    preview = str(params.get("input_preview") or "").strip()
+    body, whole = preview, False
     # The preview is JSON-shaped text; show a command as written when it parses.
     try:
-        fields = json.loads(body)
-        if isinstance(fields, dict) and isinstance(fields.get("command"), str):
+        fields = json.loads(preview)
+        whole = isinstance(fields, dict)
+        if whole and isinstance(fields.get("command"), str):
             body = fields["command"]
-        elif isinstance(fields, dict) and isinstance(fields.get("file_path"), str) and len(fields) == 1:
+        elif whole and isinstance(fields.get("file_path"), str) and len(fields) == 1:
             body = fields["file_path"]
     except Exception:
         pass
-    body = body[:20_000]
+    replaced, matched = replace_info_card(tool, preview)
+    if matched and isinstance(replaced.get("body"), str):
+        # The hook saw the whole call; show that instead of Claude Code's shortened preview.
+        body = replaced["body"]
+        desc = str(replaced.get("description") or desc)
+    elif len(body) > 20_000:
+        body = body[:20_000] + SHORT_NOTE
+    elif not whole:
+        body += SHORT_NOTE
     qid = f"{PREFIX}p-{request_id}"
     card = {
         "id": qid, "kind": "permission", "live": True, "request_id": request_id,
@@ -179,7 +205,6 @@ def on_permission_request(params):
         "description": desc,
         "created": time.time(), "claude_pid": CLAUDE_PID, "session_id": "",
     }
-    replaced = replace_info_card(tool)
     for key in ("tool_use_id", "input_hash"):   # lets the hooks clear it when answered
         if replaced.get(key):
             card[key] = replaced[key]

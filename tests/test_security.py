@@ -88,4 +88,6 @@ bad = json.dumps({"type": "tab", "id": "tab8", "url": "https://evil.example/", "
 p.stdin.write(struct.pack("<I", len(bad)) + bad); p.stdin.flush(); time.sleep(0.3)
 check("native host rejects non-claude.ai URLs", not os.path.exists(os.path.join(base, "web", "tab8.json")))
 p.stdin.close(); p.wait(3)
+check("~/Applications copies are not accepted",
+      all(not b.startswith(os.path.expanduser("~")) for b in panel_link.APP_BINARIES), panel_link.APP_BINARIES)
 print("ALL PASS" if ok else "SOME FAILED")
