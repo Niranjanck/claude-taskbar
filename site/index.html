@@ -20,6 +20,14 @@ html { scroll-behavior: smooth; }
   .hero-title { font-size: 42px !important; }
   h2 { font-size: 32px !important; }
 }
+.consent { position: fixed; z-index: 10; left: 16px; right: 16px; bottom: 16px; max-width: 440px; box-sizing: border-box; padding: 20px; border-radius: 16px; background: #FFFFFF; color: #353841; border: 0.5px solid rgba(22,24,29,0.15); box-shadow: 0 12px 32px rgba(20,20,19,0.18); font: 15px/1.5 -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+.consent[hidden] { display: none; }
+.consent p { margin: 0 0 14px; }
+.consent div { display: flex; gap: 10px; }
+.consent button { flex: 1; min-height: 44px; border-radius: 10px; border: 1px solid #16181D; background: #FFFFFF; color: #16181D; font: inherit; font-weight: 500; cursor: pointer; }
+.consent button:hover { background: #EAEDF2; }
+.link-button { padding: 0; border: 0; background: none; color: #353841; font: inherit; text-decoration: underline; cursor: pointer; }
+.consent button:focus-visible, .link-button:focus-visible { outline: 3px solid #2563EB; outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -36,7 +44,7 @@ Tracking Window
 <a href="#how" style="text-decoration: none; color: #353841">How it works</a>
 <a href="#install" style="text-decoration: none; color: #353841">Install</a>
 <a href="#faq" style="text-decoration: none; color: #353841">FAQ</a>
-<a href="Tracking-Window-1.5.0.dmg" download style="display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 18px; border-radius: 10px; background: #16181D; color: #F6F7F9; text-decoration: none; font-weight: 500">Download</a>
+<a href="Tracking-Window-1.5.0.dmg" download data-track-location="header" style="display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 18px; border-radius: 10px; background: #16181D; color: #F6F7F9; text-decoration: none; font-weight: 500">Download</a>
 </nav>
 </header>
 
@@ -46,7 +54,7 @@ Tracking Window
 <h1 class="hero-title" style="margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-weight: 700; letter-spacing: -0.025em; font-size: 60px; line-height: 1.08; color: #16181D">Every AI coding task, always on top.</h1>
 <p style="margin: 0; font-size: 20px; line-height: 1.5; color: #555A65; max-width: 34em">A small floating panel for your Mac that shows what each Claude Code session is doing, lets you answer Claude’s questions without switching windows, and keeps your plan usage and Bitbucket pull requests in view.</p>
 <div style="display: flex; flex-wrap: wrap; gap: 12px">
-<a href="Tracking-Window-1.5.0.dmg" download style="display: inline-flex; align-items: center; gap: 10px; min-height: 52px; box-sizing: border-box; padding: 0 24px; border-radius: 12px; background: #16181D; color: #F6F7F9; text-decoration: none; font-size: 17px; font-weight: 500"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"></path><path d="m7 10 5 5 5-5"></path><path d="M5 20h14"></path></svg>Download for macOS</a>
+<a href="Tracking-Window-1.5.0.dmg" download data-track-location="hero" style="display: inline-flex; align-items: center; gap: 10px; min-height: 52px; box-sizing: border-box; padding: 0 24px; border-radius: 12px; background: #16181D; color: #F6F7F9; text-decoration: none; font-size: 17px; font-weight: 500"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"></path><path d="m7 10 5 5 5-5"></path><path d="M5 20h14"></path></svg>Download for macOS</a>
 <a href="#how" style="display: inline-flex; align-items: center; min-height: 52px; box-sizing: border-box; padding: 0 22px; border-radius: 12px; border: 0.5px solid rgba(22,24,29,0.3); background: #FFFFFF; color: #16181D; text-decoration: none; font-size: 17px">See how it works</a>
 </div>
 <p style="margin: 0; font-size: 14px; color: #555A65">Version 1.5.0 · macOS 11 or later · Apple silicon and Intel</p>
@@ -219,7 +227,7 @@ Tracking Window
 <div style="max-width: 1160px; margin: 0 auto; padding: 96px 24px; display: flex; flex-wrap: wrap; gap: 24px">
 <div style="flex: 1 1 420px; min-width: 0; box-sizing: border-box; padding: 36px; border-radius: 20px; background: #FFFFFF; border: 0.5px solid rgba(22,24,29,0.15); display: flex; flex-direction: column; gap: 20px; align-items: flex-start">
 <h2 style="margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-weight: 700; letter-spacing: -0.025em; font-size: 36px; line-height: 1.2">Download Tracking Window</h2>
-<a href="Tracking-Window-1.5.0.dmg" download style="display: inline-flex; align-items: center; gap: 10px; min-height: 52px; box-sizing: border-box; padding: 0 24px; border-radius: 12px; background: #16181D; color: #F6F7F9; text-decoration: none; font-size: 17px; font-weight: 500"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"></path><path d="m7 10 5 5 5-5"></path><path d="M5 20h14"></path></svg>Download for macOS</a>
+<a href="Tracking-Window-1.5.0.dmg" download data-track-location="install" style="display: inline-flex; align-items: center; gap: 10px; min-height: 52px; box-sizing: border-box; padding: 0 24px; border-radius: 12px; background: #16181D; color: #F6F7F9; text-decoration: none; font-size: 17px; font-weight: 500"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"></path><path d="m7 10 5 5 5-5"></path><path d="M5 20h14"></path></svg>Download for macOS</a>
 <p style="margin: 0; font-size: 14px; color: #555A65">Version 1.5.0 · Tracking-Window-1.5.0.dmg</p>
 <div style="display: flex; flex-direction: column; gap: 8px">
 <h3 style="margin: 0; font-size: 16px; font-weight: 600">You’ll need</h3>
@@ -253,6 +261,7 @@ Tracking Window
 <details style="padding: 20px 0; border-bottom: 0.5px solid rgba(22,24,29,0.3)">
 <summary style="font-size: 18px; font-weight: 500">Does it send my data anywhere?</summary>
 <p style="margin: 12px 0 0; color: #353841">No. Everything stays on your Mac. Session status is written to small files in ~/.claude-taskbar, only your account can read them, and the Chrome extension talks to the app directly through Chrome's native messaging, with no network port. The one exception is Bitbucket, if you connect it: the app then reads your pull requests from api.bitbucket.org, and your API token stays in your Keychain. The same goes for Anthropic if you turn on Show Plan Usage Without a Terminal: the app then asks api.anthropic.com for your plan usage every few minutes.</p>
+<p style="margin: 12px 0 0; color: #353841">That’s the app. This website is separate: if you accept analytics, it uses Mixpanel to count visits and download clicks. If you decline, nothing is sent to Mixpanel. You can change your choice with Analytics settings at the bottom of the page.</p>
 </details>
 <details style="padding: 20px 0; border-bottom: 0.5px solid rgba(22,24,29,0.3)">
 <summary style="font-size: 18px; font-weight: 500">Where does the usage bar come from?</summary>
@@ -291,11 +300,86 @@ Tracking Window
 <a href="#features" style="color: #353841">Features</a>
 <a href="#install" style="color: #353841">Install</a>
 <a href="#faq" style="color: #353841">FAQ</a>
-<a href="Tracking-Window-1.5.0.dmg" download style="color: #353841">Download</a>
+<a href="Tracking-Window-1.5.0.dmg" download data-track-location="footer" style="color: #353841">Download</a>
+<button type="button" class="link-button" id="analytics-settings">Analytics settings</button>
 </nav>
 </div>
 </footer>
 
 </div>
+<section class="consent" id="consent" aria-label="Analytics choice" hidden>
+<p>Can this website use Mixpanel to count visits and downloads? It stores an ID in your browser. The app itself isn’t tracked.</p>
+<div>
+<button type="button" id="consent-decline">Decline</button>
+<button type="button" id="consent-accept">Accept</button>
+</div>
+</section>
+
+<script>
+// Mixpanel is loaded only after the visitor accepts; until then nothing is requested from it.
+(function () {
+  var TOKEN = 'a8b8a39714f8a25c054d42d5cff700cd';
+  var KEY = 'tw-analytics-consent'; // 'accepted' or 'declined'
+  var banner = document.getElementById('consent');
+  var settings = document.getElementById('analytics-settings');
+  var choice = null;
+  var started = false;
+  try { choice = localStorage.getItem(KEY); } catch (e) {}
+
+  function loadMixpanel() {
+    (function (f, b) { if (!b.__SV) { var e, g, i, h; window.mixpanel = b; b._i = []; b.init = function (e, f, c) { function g(a, d) { var b = d.split("."); 2 == b.length && ((a = a[b[0]]), (d = b[1])); a[d] = function () { a.push([d].concat(Array.prototype.slice.call(arguments, 0))); }; } var a = b; "undefined" !== typeof c ? (a = b[c] = []) : (c = "mixpanel"); a.people = a.people || []; a.toString = function (a) { var d = "mixpanel"; "mixpanel" !== c && (d += "." + c); a || (d += " (stub)"); return d; }; a.people.toString = function () { return a.toString(1) + ".people (stub)"; }; i = "disable time_event track track_pageview track_links track_forms track_with_groups add_group set_group remove_group register register_once alias unregister identify name_tag set_config reset opt_in_tracking opt_out_tracking has_opted_in_tracking has_opted_out_tracking clear_opt_in_out_tracking start_batch_senders people.set people.set_once people.unset people.increment people.append people.union people.track_charge people.clear_charges people.delete_user people.remove".split(" "); for (h = 0; h < i.length; h++) g(a, i[h]); var j = "set set_once union unset remove delete".split(" "); a.get_group = function () { function b(c) { d[c] = function () { call2_args = arguments; call2 = [c].concat(Array.prototype.slice.call(call2_args, 0)); a.push([e, call2]); }; } for ( var d = {}, e = ["get_group"].concat(Array.prototype.slice.call(arguments, 0)), c = 0; c < j.length; c++) b(j[c]); return d; }; b._i.push([e, f, c]); }; b.__SV = 1.2; e = f.createElement("script"); e.type = "text/javascript"; e.async = !0; e.src = "//cdn.mxpnl.com/libs/mixpanel-2-latest.min.js"; g = f.getElementsByTagName("script")[0]; g.parentNode.insertBefore(e, g); } })(document, window.mixpanel || []);
+  }
+
+  function start() {
+    if (!started) {
+      started = true;
+      loadMixpanel();
+      mixpanel.init(TOKEN, {
+        autocapture: false,
+        track_pageview: false,
+        persistence: 'localStorage',
+        loaded: function (mp) {
+          // The visitor may have declined while the library was loading.
+          if (choice !== 'accepted') { mp.opt_out_tracking(); return; }
+          // Clears an opt-out left from an earlier "Decline".
+          mp.opt_in_tracking({ track: function () {} });
+          mp.track('page_viewed', { page: location.pathname });
+        }
+      });
+    } else if (mixpanel.__loaded) {
+      mixpanel.opt_in_tracking({ track: function () {} });
+    }
+  }
+
+  function choose(value) {
+    choice = value;
+    try { localStorage.setItem(KEY, value); } catch (e) {}
+    banner.hidden = true;
+    if (value === 'accepted') start();
+    else if (started && mixpanel.__loaded) mixpanel.opt_out_tracking();
+  }
+
+  document.getElementById('consent-accept').addEventListener('click', function () { choose('accepted'); });
+  document.getElementById('consent-decline').addEventListener('click', function () { choose('declined'); });
+  settings.addEventListener('click', function () {
+    banner.hidden = false;
+    document.getElementById('consent-decline').focus();
+  });
+
+  document.querySelectorAll('a[data-track-location]').forEach(function (link) {
+    link.addEventListener('click', function () {
+      if (choice !== 'accepted') return;
+      var version = /(\d+(?:\.\d+)+)\.dmg$/.exec(link.getAttribute('href'));
+      mixpanel.track('download_clicked', {
+        location: link.dataset.trackLocation,
+        app_version: version ? version[1] : 'unknown'
+      }, { send_immediately: true });
+    });
+  });
+
+  if (choice === 'accepted') start();
+  else if (choice !== 'declined') banner.hidden = false;
+})();
+</script>
 </body>
 </html>
