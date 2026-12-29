@@ -20,9 +20,10 @@ html { scroll-behavior: smooth; }
   .hero-title { font-size: 42px !important; }
   h2 { font-size: 32px !important; }
 }
-.consent { position: fixed; z-index: 10; left: 16px; right: 16px; bottom: 16px; max-width: 440px; box-sizing: border-box; padding: 20px; border-radius: 16px; background: #FFFFFF; color: #353841; border: 0.5px solid rgba(22,24,29,0.15); box-shadow: 0 12px 32px rgba(20,20,19,0.18); font: 15px/1.5 -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
-.consent[hidden] { display: none; }
-.consent p { margin: 0 0 14px; }
+.consent { width: calc(100% - 32px); max-width: 440px; box-sizing: border-box; padding: 28px; border-radius: 20px; background: #FFFFFF; color: #353841; border: 0.5px solid rgba(22,24,29,0.15); box-shadow: 0 24px 64px rgba(20,20,19,0.3); font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+.consent::backdrop { background: rgba(22,24,29,0.55); }
+.consent h2 { margin: 0 0 8px; font-size: 22px !important; line-height: 1.25; color: #16181D; }
+.consent p { margin: 0 0 20px; }
 .consent div { display: flex; gap: 10px; }
 .consent button { flex: 1; min-height: 44px; border-radius: 10px; border: 1px solid #16181D; background: #FFFFFF; color: #16181D; font: inherit; font-weight: 500; cursor: pointer; }
 .consent button:hover { background: #EAEDF2; }
@@ -261,7 +262,7 @@ Tracking Window
 <details style="padding: 20px 0; border-bottom: 0.5px solid rgba(22,24,29,0.3)">
 <summary style="font-size: 18px; font-weight: 500">Does it send my data anywhere?</summary>
 <p style="margin: 12px 0 0; color: #353841">No. Everything stays on your Mac. Session status is written to small files in ~/.claude-taskbar, only your account can read them, and the Chrome extension talks to the app directly through Chrome's native messaging, with no network port. The one exception is Bitbucket, if you connect it: the app then reads your pull requests from api.bitbucket.org, and your API token stays in your Keychain. The same goes for Anthropic if you turn on Show Plan Usage Without a Terminal: the app then asks api.anthropic.com for your plan usage every few minutes.</p>
-<p style="margin: 12px 0 0; color: #353841">That’s the app. This website is separate: if you accept analytics, it uses Mixpanel to count visits and download clicks. If you decline, nothing is sent to Mixpanel. You can change your choice with Analytics settings at the bottom of the page.</p>
+<p style="margin: 12px 0 0; color: #353841">That’s the app. This website is separate: if you accept analytics, it uses Mixpanel to count visits and clicks on this page (downloads, links, buttons and opened questions). If you decline, nothing is sent to Mixpanel. You can change your choice with Analytics settings at the bottom of the page.</p>
 </details>
 <details style="padding: 20px 0; border-bottom: 0.5px solid rgba(22,24,29,0.3)">
 <summary style="font-size: 18px; font-weight: 500">Where does the usage bar come from?</summary>
@@ -307,19 +308,20 @@ Tracking Window
 </footer>
 
 </div>
-<section class="consent" id="consent" aria-label="Analytics choice" hidden>
-<p>Can this website use Mixpanel to count visits and downloads? It stores an ID in your browser. The app itself isn’t tracked.</p>
+<dialog class="consent" id="consent" aria-labelledby="consent-title" aria-describedby="consent-text">
+<h2 id="consent-title">Can we count your visit?</h2>
+<p id="consent-text">This website would like to use Mixpanel to count visits and what gets clicked. It stores an ID in your browser. The app itself isn’t tracked.</p>
 <div>
 <button type="button" id="consent-decline">Decline</button>
 <button type="button" id="consent-accept">Accept</button>
 </div>
-</section>
+</dialog>
 
 <script>
 // Mixpanel is loaded only after the visitor accepts; until then nothing is requested from it.
 (function () {
   var TOKEN = 'a8b8a39714f8a25c054d42d5cff700cd';
-  var KEY = 'tw-analytics-consent'; // 'accepted' or 'declined'
+  var KEY = 'tw-analytics-consent-2'; // 'accepted' or 'declined'
   var banner = document.getElementById('consent');
   var settings = document.getElementById('analytics-settings');
   var choice = null;
@@ -335,6 +337,7 @@ Tracking Window
       started = true;
       loadMixpanel();
       mixpanel.init(TOKEN, {
+        api_host: 'https://api-eu.mixpanel.com', // the Mixpanel project is stored in the EU
         autocapture: false,
         track_pageview: false,
         persistence: 'localStorage',
@@ -354,7 +357,7 @@ Tracking Window
   function choose(value) {
     choice = value;
     try { localStorage.setItem(KEY, value); } catch (e) {}
-    banner.hidden = true;
+    banner.close();
     if (value === 'accepted') start();
     else if (started && mixpanel.__loaded) mixpanel.opt_out_tracking();
   }
@@ -362,23 +365,48 @@ Tracking Window
   document.getElementById('consent-accept').addEventListener('click', function () { choose('accepted'); });
   document.getElementById('consent-decline').addEventListener('click', function () { choose('declined'); });
   settings.addEventListener('click', function () {
-    banner.hidden = false;
-    document.getElementById('consent-decline').focus();
+    banner.showModal();
   });
 
-  document.querySelectorAll('a[data-track-location]').forEach(function (link) {
-    link.addEventListener('click', function () {
-      if (choice !== 'accepted') return;
-      var version = /(\d+(?:\.\d+)+)\.dmg$/.exec(link.getAttribute('href'));
-      mixpanel.track('download_clicked', {
-        location: link.dataset.trackLocation,
+  function track(name, props, options) {
+    if (choice === 'accepted') mixpanel.track(name, props, options);
+  }
+
+  function section(el) {
+    var part = el.closest('header, footer, section');
+    return !part ? 'page' : part.id === 'top' ? 'hero' : part.id || part.tagName.toLowerCase();
+  }
+
+  document.addEventListener('click', function (event) {
+    var el = event.target.closest('a, button');
+    if (!el) return;
+    var label = el.textContent.trim();
+    if (el.dataset.trackLocation) {
+      var version = /(\d+(?:\.\d+)+)\.dmg$/.exec(el.getAttribute('href'));
+      track('download_clicked', {
+        location: el.dataset.trackLocation,
         app_version: version ? version[1] : 'unknown'
       }, { send_immediately: true });
+    } else if (el.tagName === 'A') {
+      track('link_clicked', { label: label, target: el.getAttribute('href'), location: section(el) });
+    } else if (el === settings) {
+      track('analytics_settings_opened');
+    } else if (el.id === 'consent-accept') {
+      track('analytics_accepted');
+    } else if (el.closest('[role="img"]')) {
+      // The buttons in the picture of the panel: they do nothing, but people may try them.
+      track('demo_button_clicked', { label: label });
+    }
+  });
+
+  document.querySelectorAll('details').forEach(function (item) {
+    item.addEventListener('toggle', function () {
+      if (item.open) track('faq_opened', { question: item.querySelector('summary').textContent.trim() });
     });
   });
 
   if (choice === 'accepted') start();
-  else if (choice !== 'declined') banner.hidden = false;
+  else if (choice !== 'declined') banner.showModal(); // Esc closes it without a choice: nothing is sent, and it asks again next visit
 })();
 </script>
 </body>
